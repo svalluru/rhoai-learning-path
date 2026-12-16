@@ -64,5 +64,26 @@ AutoRAG in OpenShift AI (Tech Preview from 3.5) runs on Kubeflow Pipelines with 
 - The platform run shows a leaderboard, and the best pattern answers with retrieved sources.
 - `results/pattern.json` exists. Compare its config with the platform winner, and both with UC15's defaults.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift AI dashboard:** Look for AutoRAG in the dashboard menu (Gen AI studio / Develop & train).
+   - What this step does: AutoRAG tries many retrieval settings for you; this tells you where (if anywhere) it appears in this dashboard version.
+   - Look for: RHOAI 3.5.6 on the lab cluster has no AutoRAG page (the menu has no entry and its URLs return 404).
+   - Expect: Not available here; the lab reproduces AutoRAG with a local sweep (next step). On 3.6 look for it under Gen AI studio.
+2. **Terminal (repo root):** Compare with the local sweep's winner.
+   - What this step does: Shows the winning retrieval settings from the local sweep, which the capstone reuses.
+   - Input:
+
+     ```bash
+     cat labs/day05-rag/uc16-autorag/results/pattern.json | jq .config
+     ```
+
+   - Expect: chunk_strategy markdown, chunk_size 100, top_k 3 (the capstone converts 100 words to 600 characters).
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] AutoRAG has optimised retrieval without manual tuning

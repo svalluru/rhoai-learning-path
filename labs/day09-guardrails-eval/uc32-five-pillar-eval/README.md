@@ -82,3 +82,22 @@ Expect W8A8 to land within about 1-2 points of full precision on correctness, of
 the robustness and fairness tasks, and to win clearly on efficiency. If the quantized model fails a
 fairness or robustness threshold that the full-precision model passes, this lab is designed to surface
 that before you ship.
+
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-eval -> LMEvalJobs (one per pillar: corr, safe, fair, robu). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/trustyai.opendatahub.io~v1alpha1~LMEvalJob`
+   - What this step does: One evaluation job per pillar (correctness, safety, fairness, robustness) gives a rounded view of the model.
+   - Look for: State Complete for the Scout jobs; the DeepSeek gsm8k job Failed (remote endpoint drops long reasoning requests).
+   - Expect: Scout passes every measured check.
+2. **OpenShift AI dashboard:** Dashboard -> Develop & train -> Evaluations, project ai-eval. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/evaluation/ai-eval`
+   - What this step does: The dashboard's place to start and compare evaluations from the UI.
+   - Look for: The Evaluations page backed by EvalHub (UC32 deployed it). YAML-created LMEvalJobs are not listed.
+   - Try: Optional: Start evaluation run for llama-scout-17b and compare with the CR scores.
+   - Expect: 'No evaluation runs' until you start one here.
+
+<!-- ui-walkthrough:end -->

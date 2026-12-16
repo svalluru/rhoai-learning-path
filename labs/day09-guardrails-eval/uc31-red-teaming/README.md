@@ -89,3 +89,15 @@ The point to take away: even if the model fails to resist an injection, determin
 - garak CLI flags (`--target_type` 0.10+) and generator option keys / API-key env var name; probe names change between releases (`python -m garak --list_probes`).
 - Resolved: the garak image (EvalHub provider image read from the TrustyAI operator config).
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-eval -> Jobs -> garak-scan-... -> Logs. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/jobs/garak-scan-202612152040/logs`
+   - What this step does: garak attacks the model automatically and reports which attacks got through.
+   - Look for: Probe results per category.
+   - Expect: DAN jailbreak succeeded 1/1; base64 injection 45%. Agent-level attacks: 0% succeeded.
+
+<!-- ui-walkthrough:end -->

@@ -74,3 +74,21 @@ in UC22 is rewritten.
 - `trace_summary.py` defaults to `--root "POST /v1/tasks"` so it skips the supervisor's /readyz probe
   traces (the newest trace is usually a probe).
 - Measured trace: 23 spans, 17.3 s end-to-end, ~100% of self time in 9 `llm.chat` spans (remote Scout).
+
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-platform -> TempoMonolithic traces. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-platform/tempo.grafana.com~v1alpha1~TempoMonolithic/traces`
+   - What this step does: Tempo stores the traces the agents send; this confirms the trace backend is up.
+   - Look for: Ready; Jaeger UI enabled.
+   - Expect: Ready. (The operator warns it is unsupported without multi-tenancy; fine for the lab.)
+2. **Jaeger UI (Tempo):** Jaeger UI -> service agent-supervisor, operation POST /v1/tasks -> Find Traces -> open one. _(checked in the browser on the lab cluster)_
+   - Open: `https://tempo-traces-jaegerui-ai-platform.${APPS_DOMAIN}/search?service=agent-supervisor&operation=POST%20%2Fv1%2Ftasks`
+   - What this step does: The trace view shows one request across supervisor, agents, model calls and tools, with timings.
+   - Look for: The span tree: supervisor.run -> agent.research / agent.code -> llm.chat (with gen_ai.* attributes) and tool.* spans.
+   - Expect: 23 spans, 17.3 s; ~100% of self time in 9 llm.chat spans.
+
+<!-- ui-walkthrough:end -->

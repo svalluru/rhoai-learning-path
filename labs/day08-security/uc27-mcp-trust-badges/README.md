@@ -71,5 +71,24 @@ URL swaps, and tools that were not verified/reviewed.
 - `manifests/30-image-policy.yaml.tpl`: ImagePolicy API version for your OpenShift release.
 - Resolved: the catalog format (model-registry `mcp_servers` with `securityIndicators`, RHOAI 3.5 source) and the user MCP source ConfigMap (`mcp-catalog-sources` in rhoai-model-registries). The DSC `mcplifecycleoperator` component (Removed here) deploys catalog servers; this lab doesn't need it.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-agents -> Deployment policy-docs-mcp (the sample MCP server). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-agents/deployments/policy-docs-mcp`
+   - What this step does: The sample MCP server is the tool provider whose trustworthiness the lab evaluates.
+   - Look for: Running, TLS, read-only tools.
+   - Expect: Running.
+2. **OpenShift AI dashboard:** Dashboard -> Gen AI studio -> AI asset endpoints, project ai-agents -> MCP servers tab. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/gen-ai-studio/assets/ai-agents`
+   - What this step does: The dashboard is where approved MCP servers (with their trust badges) are offered to agent builders.
+   - Look for: Tabs Models and MCP servers. Catalog sources with trust badges are added by uploading results/uc27-mcp-catalog.yaml (manual).
+   - Try: Open the MCP servers tab.
+   - Expect: Lists MCP servers registered as AI assets; the lab's trust-badge catalog entry is uploaded by hand.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] MCP Server Trust Badges are configured and enforced.

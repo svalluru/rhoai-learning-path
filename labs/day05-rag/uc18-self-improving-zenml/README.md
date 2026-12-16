@@ -59,5 +59,24 @@ app feedback log (query, shown sources, clicked source, thumbs) ──> load_fee
 - The decision JSON shows baseline and candidate holdout recall and MRR. `results/promoted_pattern.json` is written only when the candidate wins.
 - Rerun `simulate_feedback.py --pattern results/promoted_pattern.json`: the thumbs-down rate should drop.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **ZenML UI:** Open the ZenML server UI. First visit: create the ZenML admin user (this is ZenML's own account, not your OpenShift login), then sign in. _(checked in the browser on the lab cluster)_
+   - Open: `https://zenml-ai-data.${APPS_DOMAIN}/`
+   - What this step does: ZenML tracks the feedback-driven retraining runs and whether a new retrieval setup was promoted.
+   - Look for: 'Create your admin user and password' on the first visit; afterwards the ZenML dashboard with Pipelines and Runs.
+   - Try: Pick an admin username and a password that meets the shown criteria; then open Pipelines.
+   - Expect: Needs a person (one-time setup). Then: the feedback/retrain pipeline with a run that promoted a tuned pattern and one that refused to promote the UC16 winner.
+2. **OpenShift console:** Console -> ai-data -> Deployment zenml. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-data/deployments/zenml`
+   - What this step does: Confirms the ZenML server runs under OpenShift's default restricted security.
+   - Look for: 1/1 pods, restricted-v2 SCC (the chart's runAsUser 1000 was removed).
+   - Expect: Running.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] You understand the feedback loop for self-improving retrieval

@@ -53,6 +53,19 @@ properties), `governance/controls.yaml` (controls and whether they are implement
 - `asago-policy-mapper` CLI flags were not confirmed (README documents the pipeline, not the command line);
   check the repo before scripting stage 1 with it.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-eval -> CronJob governance-policy-assistant (weekly) -> Jobs. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/cronjobs/governance-policy-assistant`
+   - What this step does: The governance pipeline re-tests the agent against attack scenarios on a schedule and records pass/fail.
+   - Look for: Schedule, and the job governance-now from the manual run.
+   - Expect: Latest run: gate FAIL (1-2 of 8 attack scenarios succeeded against the supervisor). An earlier PASS was a false result caused by a port clash and has been fixed.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] Governance workflows (policy mapping, scenario testing, control recommendations, model/agent cards) run for model risk management.
 - [ ] Applied to the Day 7 agents.

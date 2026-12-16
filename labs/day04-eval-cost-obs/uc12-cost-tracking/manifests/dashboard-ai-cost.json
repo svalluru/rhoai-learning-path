@@ -1,255 +1,256 @@
 {
- "title": "AI Cost - What did AI cost this quarter?",
- "uid": "ai-cost",
- "schemaVersion": 39,
- "time": {
-  "from": "now-7d",
-  "to": "now"
- },
- "refresh": "1m",
- "tags": [
-  "ai",
-  "cost"
- ],
- "panels": [
-  {
-   "type": "stat",
-   "title": "GPU spend (USD/hour, now)",
-   "gridPos": {
-    "x": 0,
-    "y": 0,
-    "w": 6,
-    "h": 4
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD",
-     "decimals": 2
-    }
-   },
-   "targets": [
-    {
-     "expr": "sum(ai:gpu_cost_usd_per_hour:sum)",
-     "refId": "A"
-    }
-   ]
+  "title": "AI Cost - What did AI cost this quarter?",
+  "uid": "ai-cost",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
   },
-  {
-   "type": "stat",
-   "title": "Projected spend this quarter (USD, at current rate)",
-   "gridPos": {
-    "x": 6,
-    "y": 0,
-    "w": 6,
-    "h": 4
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD",
-     "decimals": 2
-    }
-   },
-   "targets": [
+  "refresh": "1m",
+  "tags": [
+    "ai",
+    "cost"
+  ],
+  "panels": [
     {
-     "expr": "sum(ai:gpu_cost_usd_per_hour:sum) * 24 * 91",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "stat",
-   "title": "Blended cost per 1K tokens",
-   "gridPos": {
-    "x": 12,
-    "y": 0,
-    "w": 6,
-    "h": 4
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD",
-     "decimals": 2
-    }
-   },
-   "targets": [
-    {
-     "expr": "sum(ai:gpu_cost_usd_per_hour:sum) / ((sum(ai:prompt_tokens_per_second:rate5m)+sum(ai:generation_tokens_per_second:rate5m))*3.6)",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "stat",
-   "title": "Idle GPU spend (USD/hour)",
-   "gridPos": {
-    "x": 18,
-    "y": 0,
-    "w": 6,
-    "h": 4
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD",
-     "decimals": 2
-    }
-   },
-   "targets": [
-    {
-     "expr": "sum(ai:gpu_idle_cost_usd_per_hour:sum) or vector(0)",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "timeseries",
-   "title": "GPU spend by namespace (USD/hour)",
-   "gridPos": {
-    "x": 0,
-    "y": 4,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD"
+      "type": "stat",
+      "title": "GPU spend (USD/hour, now)",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 2
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(ai:gpu_cost_usd_per_hour:sum)",
+          "refId": "A"
+        }
+      ]
     },
-    "overrides": []
-   },
-   "targets": [
     {
-     "expr": "ai:gpu_cost_usd_per_hour:sum",
-     "legendFormat": "{{namespace}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "timeseries",
-   "title": "Cost per 1K tokens by namespace",
-   "gridPos": {
-    "x": 12,
-    "y": 4,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD"
+      "type": "stat",
+      "title": "Projected spend this quarter (USD, at current rate)",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 2
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(ai:gpu_cost_usd_per_hour:sum) * 24 * 91",
+          "refId": "A"
+        }
+      ]
     },
-    "overrides": []
-   },
-   "targets": [
     {
-     "expr": "ai:cost_usd_per_1k_tokens",
-     "legendFormat": "{{namespace}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "timeseries",
-   "title": "Tokens/s by model",
-   "gridPos": {
-    "x": 0,
-    "y": 12,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short"
+      "type": "stat",
+      "title": "Blended cost per 1K tokens",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 2
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(ai:gpu_cost_usd_per_hour:sum) / (((sum(ai:prompt_tokens_per_second:rate5m)+sum(ai:generation_tokens_per_second:rate5m))*3.6) > 0)",
+          "refId": "A"
+        }
+      ],
+      "description": "Empty while no tokens are being served (avoids a divide-by-zero 'infinity')."
     },
-    "overrides": []
-   },
-   "targets": [
     {
-     "expr": "ai:prompt_tokens_per_second:rate5m + on(namespace,model_name) ai:generation_tokens_per_second:rate5m",
-     "legendFormat": "{{namespace}}/{{model_name}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "timeseries",
-   "title": "Cost per request by namespace",
-   "gridPos": {
-    "x": 12,
-    "y": 12,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "currencyUSD"
+      "type": "stat",
+      "title": "Idle GPU spend (USD/hour)",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 2
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(ai:gpu_idle_cost_usd_per_hour:sum) or vector(0)",
+          "refId": "A"
+        }
+      ]
     },
-    "overrides": []
-   },
-   "targets": [
     {
-     "expr": "ai:cost_usd_per_request",
-     "legendFormat": "{{namespace}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "type": "timeseries",
-   "title": "GPU-hours consumed (cumulative over range)",
-   "gridPos": {
-    "x": 0,
-    "y": 20,
-    "w": 24,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "thanos"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "h"
+      "type": "timeseries",
+      "title": "GPU spend by namespace (USD/hour)",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "ai:gpu_cost_usd_per_hour:sum",
+          "legendFormat": "{{namespace}}",
+          "refId": "A"
+        }
+      ]
     },
-    "overrides": []
-   },
-   "targets": [
     {
-     "expr": "sum by (namespace) (sum_over_time(ai:gpu_allocated:sum[$__range:1m])) / 60",
-     "legendFormat": "{{namespace}}",
-     "refId": "A"
+      "type": "timeseries",
+      "title": "Cost per 1K tokens by namespace",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "ai:cost_usd_per_1k_tokens",
+          "legendFormat": "{{namespace}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens/s by model",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "ai:prompt_tokens_per_second:rate5m + on(namespace,model_name) ai:generation_tokens_per_second:rate5m",
+          "legendFormat": "{{namespace}}/{{model_name}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Cost per request by namespace",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "ai:cost_usd_per_request",
+          "legendFormat": "{{namespace}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "GPU-hours consumed (cumulative over range)",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (namespace) (sum_over_time(ai:gpu_allocated:sum[$__range:1m])) / 60",
+          "legendFormat": "{{namespace}}",
+          "refId": "A"
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

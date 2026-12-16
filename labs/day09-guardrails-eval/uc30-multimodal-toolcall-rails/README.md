@@ -73,3 +73,24 @@ SSRF and path-traversal patterns, and secret formats such as AWS keys and privat
 - `$tool_calls` availability in output rails depends on the NeMo version; ToolPolicy also works client-side.
 - Resolved: multimodal content reaches the image action and the model (with `passthrough: true`, nemoguardrails 0.25); the vision modelcar (quay `granite-vision-3.3-2b`) and runtime (`vllm-cuda-runtime` from the cluster template).
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Open ConfigMap gr-multimodal (the image rail config). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-guardrails/configmaps/gr-multimodal`
+   - What this step does: The image rail checks pictures as well as text before they reach the model.
+   - Look for: passthrough: true and the vision check action.
+   - Expect: Short ConfigMap names: a generated volume name over 63 characters made the operator ignore the update.
+2. **Terminal (repo root):** Send an image through the multimodal rail, then run the guardrail benchmark.
+   - What this step does: Tests the image rail and compares AI guardrails with simple rule-based filters.
+   - Input:
+
+     ```bash
+     Run steps from labs/day09-guardrails-eval/uc30-multimodal-toolcall-rails/README.md
+     ```
+
+   - Expect: Image test answers 'Blue.'; LLM judge F1 0.97 and deployed NeMo F1 0.95 vs regex baseline 0.40.
+
+<!-- ui-walkthrough:end -->

@@ -102,5 +102,33 @@ All of these pass a server dry-run on the cluster.
 - The pipeline run finishes green. `SELECT count(*) FROM policies;` in pgvector returns about 100 rows.
 - `results/eval.json`: recall@4 >= 0.9 with a real embedding model, and answers that cite `[n]` sources.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift AI dashboard:** Dashboard -> Projects -> ai-models -> Deployments tab. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/projects/ai-models?section=model-server`
+   - What this step does: The embedding model turns text into vectors for search; RAG can't work without it.
+   - Look for: Row granite-embedding-125m-english (deployment granite-embedding, CPU vLLM v0.24.0), status Ready.
+   - Expect: Ready in ~2.5 minutes; 768-dimension vectors.
+2. **OpenShift AI dashboard:** Dashboard -> Projects -> ai-data -> Pipelines tab. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/projects/ai-data?section=pipelines-projects`
+   - What this step does: The ingestion pipeline converts, chunks, embeds and stores the policy documents: the 'R' in RAG.
+   - Look for: Pipeline uc15-rag-ingest-livetest (1 version).
+   - Try: Click the pipeline to see its graph: docling -> chunk -> embed -> pgvector.
+   - Expect: The ingest pipeline that produced 103 chunks from 10 policies in pgvector.
+3. **Terminal (repo root):** Ask a question against the index.
+   - What this step does: Asks a question end to end: retrieve passages, then generate an answer that cites them.
+   - Input:
+
+     ```bash
+     Run step 'Query' from labs/day05-rag/uc15-production-rag/README.md (needs the embedding port-forward on 18081).
+     ```
+
+   - Expect: Answer: '5 days (40 hours) [1]'; eval recall 1.0, judged correct 0.875.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] A production RAG pipeline is running end-to-end

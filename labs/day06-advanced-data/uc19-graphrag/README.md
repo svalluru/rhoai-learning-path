@@ -72,5 +72,28 @@ After these fixes, it answers the walkthrough question correctly (Priya Raman ->
 - In the Neo4j browser, `MATCH p=(:Person)-[*..3]-(:Company {name:'Reyes Property Group Ltd'}) RETURN p` shows the CFO -> brother -> landlord chain.
 - In `results/flat_vs_graph.json`, the graph agent's advantage should grow with `hops`; for 1-hop questions flat RAG is usually as good.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Neo4j browser:** Open the Neo4j browser. Connect with user neo4j and the password from Secret neo4j in ai-data (oc extract secret/neo4j -n ai-data --to=-). _(checked in the browser on the lab cluster)_
+   - Open: `https://neo4j-browser-ai-data.${APPS_DOMAIN}/`
+   - What this step does: The graph database holds entities and relationships extracted from the filings; querying it shows the structure GraphRAG uses.
+   - Look for: The connect form, then the database view.
+   - Try: MATCH (c:Company)-[r]->(x) RETURN c, r, x LIMIT 50
+   - Expect: A graph of the fictional companies, officers and related-party links.
+2. **Terminal (repo root):** Ask the graph agent a multi-hop question.
+   - What this step does: Shows a question that needs several hops through the graph, where plain RAG struggles.
+   - Input:
+
+     ```bash
+     Run the 'agent' step from labs/day06-advanced-data/uc19-graphrag/README.md
+     ```
+
+   - Expect: A sourced answer (effective ownership of Lumen: 60%). At 3 hops GraphRAG found far more needed entities than flat RAG (0.58 vs 0.17).
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] GraphRAG answers relationship questions that flat RAG cannot

@@ -29,6 +29,9 @@ metadata:
   namespace: ${NS_PLATFORM}
   labels: {dashboards: grafana-ai}
 spec:
+  # Pinned: Grafana 13 (the operator's default) no longer bundles the Prometheus datasource, so every
+  # panel showed "No data" ("Could not find plugin definition for data source" in the log). Seen live.
+  version: "12.3.0"
   config:
     auth: {disable_login_form: "false"}
     security:

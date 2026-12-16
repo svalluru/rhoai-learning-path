@@ -70,6 +70,33 @@ token usage) and `tool.<name>`.
 Set `AGENT_POLICY_FILE=/opt/app/vendor/agent-policy.yaml` and every tool call is checked by the UC26
 policy engine before execution; denials are returned to the agent as `DENIED by policy: ...`.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-agents -> Deployment agent-supervisor -> Environment tab. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-agents/deployments/agent-supervisor`
+   - What this step does: Shows how the supervisor is configured: which model it uses and that every tool call is checked by policy.
+   - Look for: AGENT_POLICY_FILE and AGENT_AUDIT_LOG set (UC26), LLM settings from Secret remote-llm.
+   - Expect: 1 replica (scaled down from 2 to fit the 250-pod node limit).
+2. **Terminal (repo root):** Send a multi-step task to the supervisor.
+   - What this step does: Sends a task that needs several agents, so you can see the supervisor delegate.
+   - Input:
+
+     ```bash
+     oc port-forward -n ai-agents svc/agent-supervisor 18090:8080 & sleep 6; curl -s -X POST http://127.0.0.1:18090/v1/tasks -H 'Content-Type: application/json' -d '{"task":"Find the travel hotel limit and compute the max reimbursement for 2 people, 3 nights."}' | jq '{answer, agents: [.steps[].agent]}'; kill %1
+     ```
+
+   - Expect: Agents research + code; a cited answer (observed USD 3060 in testing).
+3. **Jaeger UI (Tempo):** Jaeger UI -> Service agent-supervisor, Operation POST /v1/tasks -> Find Traces -> open the newest trace (the link pre-selects both). _(checked in the browser on the lab cluster)_
+   - Open: `https://tempo-traces-jaegerui-ai-platform.${APPS_DOMAIN}/search?service=agent-supervisor&operation=POST%20%2Fv1%2Ftasks`
+   - What this step does: The trace shows exactly how the supervisor split the work and where the time went.
+   - Look for: supervisor.run -> agent.research / agent.code -> llm.chat and tool.* spans. (With Operation 'all' you mostly see GET /readyz health-check traces. The banner says Jaeger UI is deprecated in favour of the console's tracing plugin from the Cluster Observability Operator.)
+   - Expect: ~23 spans; nearly all time in llm.chat.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] Multi-agent supervisor pattern is working with 3+ sub-agents (verify.sh prints `PASS: all 3 sub-agents used`).
 - [ ] Tool-calling reliability mitigations in place (argument validation, retries, step budget).

@@ -71,6 +71,40 @@ the Argo CD UI.
   (`openshift.io/gateway-controller/v1`). If Kuadrant reports "no gateway provider",
   install OpenShift Service Mesh 3 (`servicemeshoperator3`).
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Operators -> Installed Operators, Project: All Projects. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/all-namespaces/operators.coreos.com~v1alpha1~ClusterServiceVersion`
+   - What this step does: Confirms the add-on operators the later labs depend on (gateway policies, tracing, observability, seccomp) are installed and healthy.
+   - Look for: Red Hat Connectivity Link, Tempo Operator, Red Hat build of OpenTelemetry, Cluster Observability Operator, Security Profiles Operator, all with status Succeeded.
+   - Input:
+
+     ```
+     Type each name into 'Search by name...': Connectivity Link, Tempo, OpenTelemetry, Cluster Observability, Security Profiles.
+     ```
+
+   - Expect: All five Succeeded. Connectivity Link shows version 1.4.5 (channel stable-1.4; the default 'stable' channel conflicted with RHOAI's Authorino 1.4.5).
+2. **OpenShift console:** Open the Kuadrant instance (project kuadrant-system) and look at Conditions. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/kuadrant-system/kuadrant.io~v1beta1~Kuadrant/kuadrant`
+   - What this step does: Kuadrant is the control plane behind the AI gateway's AuthPolicy and RateLimitPolicy; Ready means policies can be enforced.
+   - Look for: Condition Ready = True.
+   - Expect: Ready=True. Authorino and Limitador pods run in kuadrant-system.
+3. **OpenShift console:** Open the Authorino instance -> YAML tab and find spec.listener.tls. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/kuadrant-system/operator.authorino.kuadrant.io~v1beta1~Authorino/authorino/yaml`
+   - What this step does: Shows the TLS setting that makes Kuadrant work with RHOAI: RHOAI's gateway filter always talks TLS to Authorino.
+   - Look for: spec.listener.tls.enabled: true with certSecretRef authorino-server-cert (scroll down in the YAML editor or use its search, Ctrl/Cmd+F).
+   - Expect: TLS on. Without it every Kuadrant-protected request returned HTTP 500 because RHOAI's EnvoyFilter forces TLS to Authorino.
+4. **OpenShift console:** Open the DataScienceCluster default-dsc -> YAML tab, search for permitOnline. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/cluster/datasciencecluster.opendatahub.io~v2~DataScienceCluster/default-dsc/yaml`
+   - What this step does: Shows the one DataScienceCluster setting Days 4-10 needed: LMEval jobs may reach the network (datasets, remote model).
+   - Look for: spec.components.trustyai.eval.lmeval.permitOnline: allow (use the editor's search, Ctrl/Cmd+F, for permitOnline).
+   - Expect: allow (needed by LMEval jobs that download datasets or call the remote model).
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 
 - [ ] Platform add-ons are installed via Helm + GitOps

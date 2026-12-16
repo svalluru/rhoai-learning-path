@@ -62,5 +62,32 @@ Results: `results/uc25-breakout-pod.json`.
 - `openshell/sandbox-policy.yaml` plain-HTTP in-cluster endpoint with `protocol: rest`; `openshell/providers/rhoai-llm.yaml` bearer header.
 - Resolved: the remote model egress (pinned IP) and the no-SPO fallback are handled by run.sh.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> Administration -> SecurityContextConstraints -> agent-sandbox. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/cluster/security.openshift.io~v1~SecurityContextConstraints/agent-sandbox`
+   - What this step does: The SCC is the kernel-level fence around the agent sandbox: no root, no capabilities, a strict seccomp profile.
+   - Look for: No privilege escalation, all capabilities dropped, non-root, seccomp profile localhost/operator/agent-hardened.json.
+   - Expect: Used by the agent-sandbox pod.
+2. **OpenShift console:** Project ai-agent-sandbox -> NetworkPolicies. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-agent-sandbox/networkpolicies`
+   - What this step does: Network policies stop a compromised agent from calling anywhere except DNS and the model.
+   - Look for: default-deny-all, allow-dns, allow-model-endpoint.
+   - Expect: Only DNS and the model endpoint are reachable.
+3. **Terminal (repo root):** Run the breakout tests inside the sandbox.
+   - What this step does: Tries real escape techniques from inside the sandbox to prove the fence holds.
+   - Input:
+
+     ```bash
+     Run the 'breakout tests' step from labs/day08-security/uc25-openshell-containment/README.md
+     ```
+
+   - Expect: 21/21 breakout attempts blocked.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] OpenShell (and the OpenShift baseline) prevents agents from escaping container boundaries.

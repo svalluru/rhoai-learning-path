@@ -12,3 +12,5 @@ rendered/
 tools/.steps-cache.json
 navigator.html
 lab-guide.html
+tools/ui-verify/node_modules/
+docs/walkthrough-shots/

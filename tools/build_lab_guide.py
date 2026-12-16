@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_navigator as nav  # noqa: E402  (reuse markdown, step capture, cluster facts)
+import yaml  # noqa: E402
 
 ROOT = nav.ROOT
 OUT = ROOT / "lab-guide.html"
@@ -209,6 +210,50 @@ def short_title(title: str) -> str:
     return re.sub(r"^UC\d+\s*[-:\u2014]\s*", "", title)
 
 
+WALK = ROOT / "docs/walkthroughs.yaml"
+VERIFY = ROOT / "results/ui-verify.json"
+SHOTS = ROOT / "docs/walkthrough-shots"
+WHERE = {"console": "OpenShift console", "dashboard": "OpenShift AI dashboard", "grafana": "Grafana",
+         "jaeger": "Jaeger UI", "app": "Policy Assistant app", "neo4j": "Neo4j browser", "zenml": "ZenML",
+         "terminal": "Terminal"}
+
+
+def env_vars() -> dict:
+    v = {"NS_PLATFORM": "ai-platform", "NS_MODELS": "ai-models", "NS_DATA": "ai-data", "NS_AGENTS": "ai-agents",
+         "NS_GUARDRAILS": "ai-guardrails", "NS_EVAL": "ai-eval", "NS_PROD": "ai-prod", "MODEL_NAME": "granite-3-1-8b-instruct"}
+    f = ROOT / "common/env.local.sh"
+    if f.exists():
+        for m in re.finditer(r'^export (\w+)="?([^"\n]*)"?', f.read_text(), re.M):
+            v[m.group(1)] = m.group(2)
+    return v
+
+
+def ui_block(uc: int, walk: dict, verified: dict, var: dict) -> str:
+    steps = (walk.get(f"uc{uc}") or {}).get("steps") or []
+    if not steps:
+        return ""
+    res = lambda t: re.sub(r"\$\{(\w+)\}", lambda m: var.get(m.group(1), m.group(0)), t or "")
+    vres = {r["n"]: r for r in verified.get(f"uc{uc}", [])}
+    rows = []
+    for i, st in enumerate(steps, 1):
+        url = res(st.get("url", ""))
+        v = vres.get(i, {})
+        mark = {"pass": '<span class="vok" title="checked in a real browser on the lab cluster">checked</span>',
+                "fail": '<span class="vbad" title="the verifier did not find the expected text">needs a look</span>'}.get(v.get("status"), "")
+        shot = SHOTS / f"uc{uc}-{i}.png"
+        thumb = (f'<a class="shot" href="{esc(str(shot.relative_to(ROOT)))}" target="_blank"><img loading="lazy" src="{esc(str(shot.relative_to(ROOT)))}" alt="screenshot"></a>'
+                 if shot.exists() and v.get("status") == "pass" else "")
+        inp = res(st.get("input", ""))
+        rows.append(f'''<li class="ui-step"><div class="ui-head"><span class="where w-{esc(st.get("where", ""))}">{esc(WHERE.get(st.get("where", ""), st.get("where", "")))}</span> {cell(res(st.get("do", "")))} {mark}</div>
+{f'<div class="ui-url"><a href="{esc(url)}" target="_blank" rel="noopener">{esc(url)}</a></div>' if url else ''}
+{f'<div class="whatfor"><b>What this step does:</b> {cell(res(st["why"]))}</div>' if st.get("why") else ''}
+{f'<div><b>Look for:</b> {cell(res(st["look_for"]))}</div>' if st.get("look_for") else ''}
+{(f'<div class="cmd ui-in" data-cmd="{esc(inp)}"><label class="done"><input type="checkbox"> done</label><button class="copy" type="button">Copy</button><pre><code>{esc(inp)}</code></pre></div>' if st.get("where") == "terminal" else f'<div><b>Try:</b> {cell(inp)}</div>') if inp else ''}
+{f'<div><b>Expect:</b> {cell(res(st["expect"]))}</div>' if st.get("expect") else ''}
+{thumb}</li>''')
+    return f'<details class="ui" open><summary>Walk through it in the UI: {len(steps)} steps</summary><ol class="ui-steps">{"".join(rows)}</ol></details>'
+
+
 def esc(s: str) -> str:
     return html.escape(s, quote=True)
 
@@ -243,6 +288,9 @@ def build() -> str:
     results[38] = ([{"item": "Final run", "status": "PASS", "evidence": " ".join(m.group(0).split()).removeprefix("Final run").lstrip(" :"), "fixes": ""}] if m else []) + \
         [{"item": f"Layer {c[0]}", "status": norm_status(c[1]), "evidence": c[2] if len(c) > 2 else "", "fixes": ""} for c in layers]
     facts = nav.cluster_facts()
+    walk = yaml.safe_load(WALK.read_text()) if WALK.exists() else {}
+    verified = json.loads(VERIFY.read_text()) if VERIFY.exists() else {}
+    var = env_vars()
     all_rows = report_rows()
     fix_rows = [r for r in all_rows if r["header"][0] == "problem"]
 
@@ -292,6 +340,7 @@ def build() -> str:
 {f'<div class="obs"><h4>What I observed</h4><ul>{observed}</ul></div>' if observed else ''}
 {f'<div class="fix"><h4>What I fixed</h4><ul>{fixed}</ul></div>' if fixed else ''}
 {cap_extra}
+{ui_block(uc, walk, verified, var)}
 {steps_block(steps, blocked, open_=False)}
 </article>''')
             toc_items.append(f'<li><a href="#{slug}"><i class="dot s-{esc(status.split()[0].lower())}"></i>UC{uc} {esc(short_title(title))[:42]}</a></li>')
@@ -388,6 +437,10 @@ code{{background:var(--code);padding:1px 4px;border-radius:3px;font-size:13px}}p
 table{{border-collapse:collapse;margin:8px 0;width:100%;font-size:14px}}th,td{{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}}th{{background:var(--side)}}
 .findings li{{margin:6px 0}}.ftext{{color:var(--muted);font-size:13.5px}}
 .tools{{display:flex;gap:8px;flex-wrap:wrap}}.tools button{{font-size:12px;padding:3px 8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:4px;cursor:pointer}}
+.ui summary{{color:var(--fixed)}}.ui-steps{{padding-left:22px;margin:6px 0}}.ui-step{{margin:10px 0}}
+.ui-head{{font-weight:600}}.where{{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;border-radius:4px;padding:1px 6px;margin-right:6px;background:var(--side);border:1px solid var(--line);color:var(--muted)}}
+.ui-url{{font-size:13px;overflow-wrap:anywhere}}.whatfor{{color:var(--muted);font-style:italic}}.vok{{font-size:11px;color:#fff;background:var(--pass);border-radius:8px;padding:1px 7px;margin-left:6px}}.vbad{{font-size:11px;color:#151515;background:var(--warn);border-radius:8px;padding:1px 7px;margin-left:6px}}
+.shot img{{max-width:360px;border:1px solid var(--line);border-radius:6px;margin-top:6px}}.ui-in{{margin:4px 0}}
 a{{color:var(--accent)}}.hidden{{display:none}}
 @media (max-width:900px){{body{{grid-template-columns:1fr}}aside{{max-height:35vh}}}}
 </style></head><body>

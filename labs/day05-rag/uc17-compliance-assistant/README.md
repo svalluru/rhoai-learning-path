@@ -47,5 +47,22 @@ Corpus: `data/regulations/` holds five fictional rules from the "Arvenian Financ
 | correct / faithful (`--judge`) | LLM judge versus the reference and the context | >= 0.85 |
 | abstention_rate | out-of-scope questions are declined | 1.0 |
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Terminal (repo root):** Ask the compliance assistant a regulatory question, then an out-of-scope one.
+   - What this step does: Shows a RAG assistant that answers only from regulations and refuses everything else: what compliance teams need.
+   - Input:
+
+     ```bash
+     Run steps 2-3 from labs/day05-rag/uc17-compliance-assistant/README.md
+     ```
+
+   - Expect: Correct cited answers (e.g. 72 h / 4 h notification windows); out-of-scope questions are declined every time (judged correct 0.857, faithful 1.0).
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] A compliance assistant answers regulatory questions accurately

@@ -56,6 +56,33 @@ NetworkPolicies apply once you split agents into their own Deployments with `age
 - Gateway pieces are verified live: Gateway `ai-gateway` in `openshift-ingress` (`AI_GATEWAY_NAMESPACE`), UC4 route `${MODEL_NAME}` in `ai-models`, agents route `agents-${MODEL_NAME}`. The OPA v0 rego syntax was accepted by RHCL 1.4.5's Authorino (Enforced=True, decisions correct).
 - Rego syntax version for your Authorino build.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Open AuthPolicy agent-api-access -> YAML (on HTTPRoute agents-granite-3-1-8b-instruct). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-models/kuadrant.io~v1~AuthPolicy/agent-api-access/yaml`
+   - What this step does: Shows per-agent API permissions enforced at the gateway: each agent identity may call only what it needs.
+   - Look for: Kubernetes token auth (audience ai-gateway) and an OPA rule listing which agent ServiceAccount may call which path.
+   - Expect: research may call chat completions; code may not.
+2. **OpenShift console:** Project ai-agents -> NetworkPolicies. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-agents/networkpolicies`
+   - What this step does: Network policies are the second layer: the code agent can't reach the network at all.
+   - Look for: agent-code-no-egress, agent-llm-and-data-egress, agent-supervisor-ingress.
+   - Expect: The code agent has no egress at all.
+3. **Terminal (repo root):** Call the agents route as two different agents.
+   - What this step does: Proves the policy from the caller's side: the right agent gets in, the wrong one is refused.
+   - Input:
+
+     ```bash
+     Run the 'gateway enforcement' step from labs/day08-security/uc26-agent-access-control/README.md
+     ```
+
+   - Expect: research 200, code 403, no token 401; UC4's API-key route still 401/200.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] RBAC policies restrict agent tool access, data access, and API calls.
 - [ ] You can explain the containment -> identity -> governance stack.

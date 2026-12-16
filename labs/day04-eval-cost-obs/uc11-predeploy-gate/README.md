@@ -87,5 +87,49 @@
 - `oc get lmevaljob predeploy-gate -n $NS_EVAL -o jsonpath='{.status.state}'` reports `Complete`.
 - `tkn pipeline start predeploy-gate -n $NS_EVAL --use-param-defaults --showlog` fails when thresholds are not met.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-eval -> LMEvalJob predeploy-gate. Look at Status (state) and the YAML's status.results. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/trustyai.opendatahub.io~v1alpha1~LMEvalJob/predeploy-gate`
+   - What this step does: LMEval runs standard benchmarks against the model; the CR shows progress and the final scores the gate uses.
+   - Look for: State Complete, reason Succeeded; tasks arc_easy, hellaswag, truthfulqa_mc2.
+   - Expect: arc_easy 0.765, hellaswag acc_norm 0.71, truthfulqa_mc2 0.597. If it stays Scheduled after the pod says 'job completed', nudge it (see UC11 README).
+2. **OpenShift AI dashboard:** Dashboard -> Develop & train -> Evaluations, project ai-eval. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/evaluation/ai-eval`
+   - What this step does: The dashboard's place to run evaluations from the UI; useful to compare with the scripted benchmarks.
+   - Look for: The Evaluations page (Tech Preview) with a 'Start evaluation run' button. LMEvalJobs created from YAML (like predeploy-gate) are not listed here.
+   - Input:
+
+     ```
+     Optional: Start evaluation run -> pick a deployed model and a benchmark to compare with the CR results.
+     ```
+
+   - Expect: 'No evaluation runs' until you start one from this page; the lab's results are in the LMEvalJob CR (step 1).
+3. **OpenShift console:** Jobs -> guidellm-benchmark -> Logs (the rate sweep). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/jobs/guidellm-benchmark/logs`
+   - What this step does: GuideLLM measures latency and throughput at increasing request rates: the performance half of the gate.
+   - Look for: The end of the log is the JSON report; the log viewer shows the last lines, so use the summary command below for a readable table.
+   - Input:
+
+     ```
+     Better view: oc logs job/guidellm-benchmark -n ai-eval | python labs/day04-eval-cost-obs/uc11-predeploy-gate/scripts/guidellm_summary.py
+     ```
+
+   - Expect: Up to ~1.3 req/s with TTFT p95 under 430 ms.
+4. **Terminal (repo root):** Run the gate decision.
+   - What this step does: Combines accuracy, latency and benchmark scores into one pass/fail decision before a model is promoted.
+   - Input:
+
+     ```bash
+     source .venv/bin/activate; set -a; source .env; source common/env.sh; set +a; python labs/day04-eval-cost-obs/uc11-predeploy-gate/scripts/gate.py
+     ```
+
+   - Expect: 9/9 PASS: macro F1 0.949, TTFT p95 0.62 s, ITL p95 68.5 ms, 0 errors, 107 tok/s, plus the three LMEval scores.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] Pre-deployment gate catches models that don't meet accuracy/latency thresholds

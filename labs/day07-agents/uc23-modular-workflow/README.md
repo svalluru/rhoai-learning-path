@@ -45,5 +45,22 @@ to see how much of the reliability gap structured decoding closes on its own.
   parallelising `summarize` with `classify` recovers some latency.
 - Run-to-run variance (`--runs 3`) is often larger for the monolithic prompt.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Terminal (repo root):** Compare one big prompt with the modular workflow.
+   - What this step does: Measures whether splitting one big prompt into specialised steps really improves reliability, on your own tasks.
+   - Input:
+
+     ```bash
+     Run the steps from labs/day07-agents/uc23-modular-workflow/README.md
+     ```
+
+   - Expect: Both modes 100% schema-valid; task success 0.67 for both (the README reports the measured result, not 'modular always wins').
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] You can explain when modular agentic workflows outperform monolithic prompts (and when they don't), with your own numbers.

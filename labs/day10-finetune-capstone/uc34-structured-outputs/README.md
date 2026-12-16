@@ -57,3 +57,19 @@ task at a fraction of the GPU time per request.
 ## VERIFY
 - Resolved: `response_format: json_schema` works through the remote endpoint (live check) and on the RHOAI vLLM image (v0.24 runtime).
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Terminal (repo root):** After UC33: run the structured-output evaluation.
+   - What this step does: Measures how reliably a small fine-tuned model returns valid JSON compared with a larger general model.
+   - Input:
+
+     ```bash
+     Run steps from labs/day10-finetune-capstone/uc34-structured-outputs/README.md
+     ```
+
+   - Expect: Not run on the lab cluster. With the remote Scout baseline, plain and guided decoding were 100% schema-valid on 5 samples.
+
+<!-- ui-walkthrough:end -->

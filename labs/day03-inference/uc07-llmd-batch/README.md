@@ -36,5 +36,37 @@ capacity and prints the steps; `./run.sh --auto` runs them.
 `summary.json`: `ok == docs`, `errors == 0` (or retried successfully), plus your throughput numbers.
 `oc get llminferenceservice,inferencepool,httproute -n ai-models` shows the llm-d objects.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-models -> LLMInferenceService granite-llmd. Read Status -> Conditions and the URL. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-models/serving.kserve.io~v1alpha2~LLMInferenceService/granite-llmd`
+   - What this step does: The LLMInferenceService is llm-d's one resource for a distributed model: its status says whether everything behind it is up.
+   - Look for: Ready=True and URL https://inference-gateway.<apps domain>/ai-models/granite-llmd. In the YAML, status.addresses lists six entries: that is ONE Gateway (openshift-ai-inference) publishing the same model in 2 networks x 3 URL styles: external (public hostname) and internal (cluster Service), each by path (/ai-models/granite-llmd), by model name at / (gateway-*-model-routing, the request's "model" field picks the pool) and by publisher path (/publishers/ai-models/models/<model>).
+   - Expect: Ready after ~3.5 minutes (2B model from Hugging Face).
+2. **OpenShift console:** Workloads -> Pods filtered by granite-llmd. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-models/pods?name=granite-llmd`
+   - What this step does: Shows llm-d's two moving parts: the vLLM engine and the scheduler (EPP) that picks a vLLM pod for each request.
+   - Look for: One vLLM pod (granite-llmd-kserve-...) and one scheduler pod (granite-llmd-kserve-router-scheduler-...).
+   - Expect: Both Running: the scheduler (EPP) picks the vLLM pod per request.
+3. **OpenShift console:** Open RHOAI's gateway openshift-ai-inference. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/openshift-ingress/gateway.networking.k8s.io~v1~Gateway/openshift-ai-inference`
+   - What this step does: llm-d serves through RHOAI's inference gateway; this confirms the lab's TLS fix made it serve.
+   - Look for: Listener Programmed=True (it was False until UC7 created the missing TLS Secret default-gateway-tls).
+   - Expect: Programmed=True; allowed route namespaces include ai-models.
+4. **Terminal (repo root):** Send one chat request through the inference gateway.
+   - What this step does: Sends a real request through the inference gateway to the llm-d pool.
+   - Input:
+
+     ```bash
+     curl -s https://inference-gateway.${APPS_DOMAIN}/ai-models/granite-llmd/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ibm-granite/granite-3.1-2b-instruct","messages":[{"role":"user","content":"Say hi"}],"max_tokens":20}' | jq -r '.choices[0].message.content'
+     ```
+
+   - Expect: A short greeting from the 2B model.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] Batch inference pipeline is running with llm-d

@@ -63,3 +63,15 @@ no real gain. That's the honest lesson: LoRA teaches style and facts it has seen
 ## VERIFY
 - Resolved: Ray image tag exists (`quay.io/modh/ray:2.52.1-py312-cu128`, CUDA 12.8 on driver 580); `hf://` is supported (default ClusterStorageContainer) but the lab uses an `oci://` modelcar; runtime from `vllm-cuda-runtime-template`.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** After running UC33 (skipped on the lab cluster): Dashboard -> Develop & train -> Jobs, project ai-training. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/develop-train/training-jobs/ai-training`
+   - What this step does: Shows the LoRA training job's progress in the dashboard once you run it.
+   - Look for: RayJob lora-acme-it with its progress.
+   - Expect: Not run on the lab cluster (training skipped by decision); the page shows 'No jobs' until you run it.
+
+<!-- ui-walkthrough:end -->

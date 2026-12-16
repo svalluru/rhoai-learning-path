@@ -51,5 +51,28 @@ Reading the matrix:
 - Tool selection and argument accuracy dominate agent reliability; this is the "last-mile" problem from the Day 7 pre-reading.
 - A quantised or smaller model that clears the hard requirements is often the right choice for sub-agents. Keep the strongest model for the supervisor.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Terminal (repo root):** Run the model comparison (remote Scout, DeepSeek-R1, 70B CPU, plus local Granite via port-forward).
+   - What this step does: Scores candidate models on your own tool-calling and reasoning tasks, latency and cost, and ranks them.
+   - Input:
+
+     ```bash
+     oc port-forward -n ai-models deploy/granite-3-1-8b-instruct-predictor 18080:8080 & sleep 4; source .venv/bin/activate; set -a; source .env; source common/env.sh; set +a; python labs/day04-eval-cost-obs/uc14-model-selection/scripts/evaluate_models.py && python labs/day04-eval-cost-obs/uc14-model-selection/scripts/build_matrix.py; kill %1
+     ```
+
+   - Expect: Matrix: Scout 0.896 (recommended), Granite-8B 0.637, DeepSeek-R1 0.321 and 70B-CPU 0.278 disqualified.
+2. **OpenShift AI dashboard:** Dashboard -> AI hub -> Models -> Catalog. _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/ai-hub/models/catalog`
+   - What this step does: The catalog is where you find candidate models; your matrix is how you pick one.
+   - Look for: 'Validated models by Red Hat AI', task filters and a Model performance view toggle.
+   - Try: Filter by Task = text generation; open a Granite and a Llama card.
+   - Expect: Use the catalog to shortlist candidates; your UC14 matrix decides with your own data.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] You have a documented model selection matrix for agentic work

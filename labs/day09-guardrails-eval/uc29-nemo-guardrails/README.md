@@ -99,6 +99,33 @@ Choose one:
   reconcile an Istio EnvoyFilter / MCP gateway integration (status.bbrPlugin, status.mcpGateway) when the
   AI Gateway components are enabled.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-guardrails -> NemoGuardrails guardrails -> YAML. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-guardrails/trustyai.opendatahub.io~v1alpha1~NemoGuardrails/guardrails/yaml`
+   - What this step does: Shows which guardrail configurations the NeMo server offers and how it is secured.
+   - Look for: spec.nemoConfigs: rhoai-labs (default), rhoai-labs-multimodal, rhoai-labs-tools, policy-assistant; the enable-auth annotation (scroll or search in the editor).
+   - Expect: Four configs; the policy-assistant one was added by the capstone.
+2. **OpenShift console:** Open ConfigMap guardrails-config-rhoai-labs. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-guardrails/configmaps/guardrails-config-rhoai-labs`
+   - What this step does: The rails themselves: the main model, the self-check prompts and the topical rules.
+   - Look for: config.yaml (main model), prompts.yml (self-check prompts), rails.co (topical rails).
+   - Expect: The key must be config.yaml, not config.yml (found in testing).
+3. **Terminal (repo root):** Run the guardrail tests through the Route.
+   - What this step does: Proves the rails work: normal questions pass, jailbreaks and off-topic requests are refused.
+   - Input:
+
+     ```bash
+     Run the 'test' step from labs/day09-guardrails-eval/uc29-nemo-guardrails/README.md
+     ```
+
+   - Expect: 8/8: allowed questions answered, jailbreaks and off-topic requests refused.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint evidence
 `results/uc29-rail-tests.json` should show 8/8 passing. Expect the LLM-judge rails to vary a little
 with smaller models. If they're flaky, tighten `prompts.yml`, or use the operator's built-in

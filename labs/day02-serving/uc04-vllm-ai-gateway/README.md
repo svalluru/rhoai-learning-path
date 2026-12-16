@@ -67,6 +67,52 @@ with `Authorization: Bearer <key>`. In-cluster callers can still use
 Delete the model to free its GPU before UC6 / Day 3 if you are short of GPUs:
 `oc delete isvc granite-3-1-8b-instruct -n ai-models`. Keep the gateway objects; UC5 builds on them.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift AI dashboard:** Projects -> ai-models -> Deployments tab (close the 'Welcome to OpenShift AI 3.5' tour if it pops up). _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/projects/ai-models?section=model-server`
+   - What this step does: Shows the model you deployed as a data scientist sees it: runtime, endpoint and health, straight from OpenShift AI.
+   - Look for: Row granite-3-1-8b-instruct: runtime 'vLLM NVIDIA GPU ServingRuntime for KServe' v0.24.0, 'Internal endpoint', status Ready.
+   - Try: Click 'Internal endpoint' on the granite row.
+   - Expect: Status Ready. The endpoint popup shows http://granite-3-1-8b-instruct-predictor.ai-models.svc.cluster.local:8080; it has no auth, which is the gap the gateway closes. (Before the lab fix this column said 'Unknown Serving Runtime'.)
+2. **OpenShift console:** project openshift-ingress -> Gateway ai-gateway (Home -> Search -> Gateway). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/openshift-ingress/gateway.networking.k8s.io~v1~Gateway/ai-gateway`
+   - What this step does: The Gateway is the single public entry point for model traffic; this confirms it has a load balancer and a DNS name.
+   - Look for: Listener 'https' for ai-gateway.<apps domain>, condition Programmed, an ELB address.
+   - Expect: Programmed=True. It lives in openshift-ingress because OpenShift only publishes DNS for Gateways there.
+3. **OpenShift console:** project ai-models -> AuthPolicy granite-3-1-8b-instruct-auth -> YAML tab. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-models/kuadrant.io~v1~AuthPolicy/granite-3-1-8b-instruct-auth/yaml`
+   - What this step does: The AuthPolicy is what turns the open model endpoint into an authenticated API: no key, no access.
+   - Look for: targetRef: the HTTPRoute granite-3-1-8b-instruct; apiKey auth reading Secrets labelled app=ai-gateway; a response filter exposing userid and tier.
+   - Expect: Every request needs 'Authorization: Bearer <key>'. Keys are Secrets in kuadrant-system (don't open their data).
+4. **OpenShift console:** project ai-models -> RateLimitPolicy granite-3-1-8b-instruct-requests -> YAML tab. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-models/kuadrant.io~v1~RateLimitPolicy/granite-3-1-8b-instruct-requests/yaml`
+   - What this step does: The RateLimitPolicy protects the GPU from floods: normal users get 30 requests/min, application keys more.
+   - Look for: limits.per-user (30/min, tier != service) and limits.per-service (600/min, tier == service).
+   - Expect: Status Enforced=True. Your lab-user key is a normal tier, so it gets 30 requests per minute.
+5. **Terminal (repo root):** Call the model through the gateway: once without a key, once with your key, then a burst of 40.
+   - What this step does: Exercises the whole path client -> gateway -> vLLM, and shows authentication and rate limiting from the caller's side.
+   - Input:
+
+     ```bash
+     source labs/day02-serving/uc04-vllm-ai-gateway/results/gateway.env
+     curl -s -o /dev/null -w 'no key: %{http_code}\n' $AI_GATEWAY_BASE_URL/models
+     curl -s $AI_GATEWAY_BASE_URL/chat/completions -H "Authorization: Bearer $AI_GATEWAY_API_KEY" -H 'Content-Type: application/json' -d '{"model":"granite-3-1-8b-instruct","messages":[{"role":"user","content":"Say hello in five words"}],"max_tokens":30}' | jq -r '.choices[0].message.content'
+     for i in $(seq 40); do curl -s -o /dev/null -w '%{http_code}\n' $AI_GATEWAY_BASE_URL/models -H "Authorization: Bearer $AI_GATEWAY_API_KEY" & done | sort | uniq -c
+     ```
+
+   - Expect: no key: 401; a five-word greeting; then about 30x 200 and the rest 429 (the per-user limit). On the lab cluster: 401, a greeting, 30x200 / 15x429 for 45 calls.
+6. **OpenShift console:** Observe -> Metrics with this query: Granite chat requests completed in the last 10 minutes. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/monitoring/query-browser?query0=sum(increase(vllm%3Arequest_success_total%7Bnamespace%3D%22ai-models%22%2Cmodel_name%3D%22granite-3-1-8b-instruct%22%7D%5B10m%5D))`
+   - What this step does: Proves from the model's own metrics which requests reached the GPU: only authorised, in-limit chat calls are counted.
+   - Look for: One number (the table's Value column). Wait ~30 s after your calls: Prometheus scrapes the model every 30 seconds.
+   - Expect: It rises by 1 for each successful chat completion. GET /models calls, 401s and 429s never reach vLLM's generation, so they don't count. Don't watch the lifetime total (vllm:request_success_total alone): the table rounds it (e.g. 5.57k), so +1 is invisible.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 
 - [ ] A model is deployed and serving via vLLM

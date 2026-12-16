@@ -62,5 +62,23 @@ Safety design
    `jq ... | oc exec -i deploy/aiops-agent -- python ...`
    Same decision as the local run. The AlertmanagerConfig step appears once user-workload monitoring is enabled (UC13).
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-models -> AlertmanagerConfig aiops-agent. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-models/monitoring.coreos.com~v1beta1~AlertmanagerConfig/aiops-agent`
+   - What this step does: Connects monitoring to the AIOps agent: model alerts are sent to it automatically.
+   - Look for: A route sending model alerts to the aiops-agent webhook in ai-agents.
+   - Expect: Loaded by Alertmanager.
+2. **OpenShift console:** Deployment aiops-agent -> Pods -> Logs. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-agents/deployments/aiops-agent`
+   - What this step does: Shows the agent classifying incidents and choosing a remediation (dry-run here).
+   - Look for: Received alerts, their classification, and the chosen remediation (dry-run AAP job launch).
+   - Expect: 6/6 sample alerts classified; AAP calls are dry-run (no AAP on this cluster).
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [ ] AIOps agent classifies incidents and triggers Ansible remediation (dry run, then live).

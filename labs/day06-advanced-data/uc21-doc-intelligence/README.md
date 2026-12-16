@@ -72,6 +72,28 @@ GroundX by EyeLevel is a commercial document-understanding platform. It is avail
 - Docs 100% correct: the share of invoices with every header field right. This is the number that matters for straight-through processing; compare it with the article's 98%.
 - A breakdown by layout shows where templates break, typically the statement and modern layouts.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-data -> Deployment docling-serve. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-data/deployments/docling-serve`
+   - What this step does: docling-serve converts PDFs (tables, layouts) into structured text for extraction.
+   - Look for: 1/1 pods Running (CPU image docling-serve-cpu).
+   - Expect: Running.
+2. **Terminal (repo root):** Generate invoices and score extraction methods.
+   - What this step does: Compares extraction methods on invoices with known answers, so you can see the accuracy gain.
+   - Input:
+
+     ```bash
+     Run the steps from labs/day06-advanced-data/uc21-doc-intelligence/README.md
+     ```
+
+   - Expect: LLM extraction 96.7% field accuracy (66.7% documents fully right) vs regex rules 94.0% / 40%.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] Document intelligence pipeline extracts structured data from complex layouts
 - [x] You understand when to use standard RAG vs. GraphRAG vs. document extraction (see the Day 6 README)

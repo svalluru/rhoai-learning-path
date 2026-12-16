@@ -9,6 +9,10 @@ metadata:
     opendatahub.io/dashboard: "true"
   annotations:
     openshift.io/display-name: vLLM (CUDA) - labs
+    # Without these the dashboard's Deployments tab shows "Unknown Serving Runtime" (seen live on RHOAI 3.5.6).
+    opendatahub.io/template-name: vllm-cuda-runtime-template
+    opendatahub.io/template-display-name: vLLM NVIDIA GPU ServingRuntime for KServe
+    opendatahub.io/runtime-version: v0.24.0
     opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
     opendatahub.io/apiProtocol: REST
 spec:

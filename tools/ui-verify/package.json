@@ -1,0 +1,8 @@
+{
+  "name": "rhoai-labs-ui-verify",
+  "private": true,
+  "type": "module",
+  "description": "Verify the UI walkthroughs in docs/walkthroughs.yaml in a real browser (read-only).",
+  "scripts": { "verify": "node verify.mjs" },
+  "dependencies": { "playwright": "^1.49.0", "yaml": "^2.6.0" }
+}

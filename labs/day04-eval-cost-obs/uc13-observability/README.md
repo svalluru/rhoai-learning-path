@@ -92,6 +92,35 @@
 - The Grafana dashboard shows the TTFT and ITL percentiles rising with load, and GPU utilisation per pod.
 - At least one SLO alert fires under overload and resolves after cool-down.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Grafana:** Grafana -> dashboard 'LLM Inference - Full Stack'. _(checked in the browser on the lab cluster)_
+   - Open: `https://grafana-ai-route-ai-platform.${APPS_DOMAIN}/d/llm-inference`
+   - What this step does: The full-stack view of inference: latency, queueing, KV cache and GPU usage in one place.
+   - Look for: p95 TTFT, p95 ITL, Requests running/waiting, KV cache used, GPU util.
+   - Expect: Under the load phases: up to 745 tok/s at concurrency 64, TTFT p95 <= 0.93 s, GPU util 100%.
+2. **OpenShift console:** Console -> Observe -> Alerting -> Alerting rules. Filter by name LLM. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/monitoring/alertrules`
+   - What this step does: Alert rules turn those metrics into SLOs that page someone when latency or errors go wrong.
+   - Look for: LLMTimeToFirstTokenHigh, LLMInterTokenLatencyHigh, LLMRequestQueueBacklog, LLMKVCacheNearlyFull, LLMAbortRatioHigh, LLMServerDown.
+   - Expect: All Inactive unless you push the load phases hard.
+3. **OpenShift console:** Observe -> Metrics with a ready query: p95 time-to-first-token for the models. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/monitoring/query-browser?query0=histogram_quantile(0.95%2C%20sum%20by%20(le)%20(rate(vllm%3Atime_to_first_token_seconds_bucket%7Bnamespace%3D%22ai-models%22%7D%5B5m%5D)))`
+   - What this step does: Lets you run the SLO query yourself and see the number the alert is based on.
+   - Look for: A line around 0.5-0.9 s while load runs.
+   - Expect: Observed SLO rule value 0.70 s.
+4. **OpenShift AI dashboard:** Dashboard -> Observe & monitor -> Dashboard (the managed observability stack UC13 turned on). _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/observe-and-monitor/dashboard`
+   - What this step does: RHOAI's own managed observability dashboard, which UC13 enabled; no Grafana needed.
+   - Look for: Tabs Cluster, Models, LLM Traffic, LLM Utilization, LLM Performance; Deployed models and GPU utilization tiles.
+   - Try: Open the LLM Performance tab and set Project = ai-models.
+   - Expect: Deployed models and memory charts populate. On the lab cluster the 'GPU utilization' and 'Request success rate' tiles showed No data in this view; Grafana's LLM Inference dashboard (step 1) has those numbers.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] Full-stack observability dashboards show real-time inference metrics
 

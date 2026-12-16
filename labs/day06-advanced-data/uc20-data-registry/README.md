@@ -53,5 +53,22 @@ Until then, the `local` backend implements the same metadata model in `results/r
 - Search "policy retrieval" with `--min-maturity production` returns the corpus and the pgvector index, not the experimental feedback log.
 - For a customer-facing use case, the agent recommends `acme-policies-corpus` (and sometimes `policies-pgvector-index`); `rag-feedback-log` is excluded by the maturity filter. In the live test (remote llama-scout-17b) it also called the Internal-classified corpus fine for customer-facing use: check the agent's classification reasoning rather than trusting it.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Terminal (repo root):** Search the data registry (local backend: RHOAI 3.5.6 has no Data Registry component).
+   - What this step does: Shows how a person or an agent finds the right data asset, with owner and access instructions.
+   - Input:
+
+     ```bash
+     source .venv/bin/activate; python labs/day06-advanced-data/uc20-data-registry/scripts/discover.py policies
+     ```
+
+   - Expect: acme-policies-corpus and policies-pgvector-index with owner, classification and access steps.
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] Data Registry is cataloguing assets and enabling discovery for both humans and agents

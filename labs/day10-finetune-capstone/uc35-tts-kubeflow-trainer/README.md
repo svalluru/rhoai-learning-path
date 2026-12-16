@@ -44,3 +44,15 @@ OpenShift AI, even if you have no audio data or GPU time for it today. This is a
 ## VERIFY
 Resolved against this cluster: runtime `torch-distributed` exists (RH CUDA torch image), the TrainJob uses `podTemplateOverrides` and no initializer (the runtime has no initializer jobs); server dry-run accepted. Still unrun end to end (needs ~1-2 GPU hours).
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> Search -> ClusterTrainingRuntime: see the runtimes the TrainJob can use. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/cluster/trainer.kubeflow.org~v1alpha1~ClusterTrainingRuntime`
+   - What this step does: Shows which training runtimes a TrainJob can use; the TTS walkthrough uses torch-distributed.
+   - Look for: torch-distributed (used by the TTS TrainJob).
+   - Expect: Walkthrough only; the TrainJob passed a server dry run.
+
+<!-- ui-walkthrough:end -->

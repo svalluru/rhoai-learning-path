@@ -71,3 +71,25 @@ straight from Loki with `--loki`.
   events are complete, kept long and tamper-evident. `trace_id` connects the two.
 - Hash chains detect tampering but can't prevent it. For stronger guarantees, ship to WORM or
   object-locked storage, or a SIEM, and anchor the chain heads periodically.
+
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **OpenShift console:** Console -> ai-agents -> Jobs -> audit-demo -> Logs. _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-agents/jobs`
+   - What this step does: Audit events answer what the agent did, why, which data it touched and what happened.
+   - Look for: One JSON audit event per line: what, why, data_accessed, outcome, plus a hash chain.
+   - Expect: Outcomes success 17 / denied 1 / blocked 2; the report says the chain is intact.
+2. **Terminal (repo root):** Tamper with one event and verify again.
+   - What this step does: Shows that the audit trail is tamper-evident: changing one event breaks the hash chain.
+   - Input:
+
+     ```bash
+     Run the 'tamper' step from labs/day10-finetune-capstone/uc37-audit-trails/README.md
+     ```
+
+   - Expect: seq 5: content hash mismatch (event modified).
+
+<!-- ui-walkthrough:end -->

@@ -73,5 +73,32 @@
 - The Grafana dashboard "AI Cost" shows spend, projected quarter, cost per 1K tokens and idle spend.
 - `results/cost_report.md` has the four breakdown tables.
 
+<!-- ui-walkthrough:start -->
+## UI walkthrough
+
+Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` with your cluster's apps domain (`common/detect-cluster.sh` writes it to `common/env.local.sh`); the generated `lab-guide.html` shows the links resolved.
+
+1. **Grafana:** Open Grafana (admin / password from labs/day04-eval-cost-obs/grafana/02-grafana.yaml) -> dashboard 'AI Cost - What did AI cost this quarter?'. _(checked in the browser on the lab cluster)_
+   - Open: `https://grafana-ai-route-ai-platform.${APPS_DOMAIN}/d/ai-cost`
+   - What this step does: Answers 'what is AI costing us?' at a glance: spend per hour, per namespace, per 1K tokens, and idle GPU spend.
+   - Look for: Panels: GPU spend (USD/hour, now), Projected spend this quarter, Blended cost per 1K tokens, Idle GPU spend, GPU spend by namespace.
+   - Expect: GPU spend 2.5 USD/h per allocated L4 (rate from GPU_HOURLY_COST_USD); ai-models cost per 1K tokens ~0.005.
+2. **OpenShift console:** Console -> Observe -> Metrics, query ai:cost_usd_per_1k_tokens (a recording rule from this lab). _(checked in the browser on the lab cluster)_
+   - Open: `https://console-openshift-console.${APPS_DOMAIN}/monitoring/query-browser?query0=ai%3Acost_usd_per_1k_tokens`
+   - What this step does: Shows the recording rule behind the dashboard, so you can query cost metrics yourself.
+   - Look for: A series per namespace (ai-models).
+   - Expect: Observed ~0.0049 USD per 1K tokens for ai-models.
+3. **Terminal (repo root):** Print the quarterly-style report from live metrics.
+   - What this step does: Turns the same metrics into a report broken down by model, workload, team and namespace.
+   - Input:
+
+     ```bash
+     source .venv/bin/activate; set -a; source .env; source common/env.sh; set +a; python labs/day04-eval-cost-obs/uc12-cost-tracking/scripts/cost_report.py --live --range 7d
+     ```
+
+   - Expect: Cost by model, workload type, team and namespace (small numbers on a young cluster).
+
+<!-- ui-walkthrough:end -->
+
 ## Checkpoint
 - [x] Cost tracking is running and you can answer "what did AI cost?" by workload
