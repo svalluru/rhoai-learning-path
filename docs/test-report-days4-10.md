@@ -113,3 +113,21 @@ Fixed with the user's approval:
   with the in-cluster Granite URL (see the UC11 UI walkthrough).
 - To make pod room on the 250-pod node: `docling-serve` (ai-data) and `aiops-agent` (ai-agents) scaled to 0
   (`oc scale --replicas=1` to restore).
+
+## Follow-up: RHOAI auto-upgraded to 3.6.0 (stuck on the pod limit)
+
+The rhods-operator Subscription (channel stable-3.x, **Automatic** approval) upgraded RHOAI 3.5.6 -> 3.6.0 on its
+own. The new operator and ~31 component pods could not schedule (node at 250 pods), the 3.6.0 CSV went Failed and
+MLflow (Recreate strategy) went down -> EvalHub "mlflow_request_failed ... connection refused".
+
+Recovery (user-approved):
+- Paused idle labs to free slots: deleted UC15's pipeline server (DSPA `dspa` in ai-data; backup in
+  results/paused-labs/dspa-ai-data.yaml, or re-run UC15), scaled neo4j (UC19), agent-sandbox (UC25),
+  policy-docs-mcp (UC27) to 0; docling-serve (UC21) and aiops-agent (UC24) were already at 0.
+  zenml and pgvector were restored. Restore any with `oc scale deploy/<name> -n <ns> --replicas=1` when room allows.
+- Result: CSV 3.6.0 Succeeded; MLflow Available; new 3.6.0 NeMo Guardrails pod Running; TrustyAI ready.
+- Subscription switched to **installPlanApproval: Manual** so future upgrades wait for approval.
+- Still open: the AI hub model catalog (`catalog` in rhoai-model-registries) timed out during the crunch and
+  scaled to 0 ("ActivationTimedOut"); DSC Ready=False only because of `aihub`. Fix: delete the Catalog CR so
+  its owner (AIHub default-aihub) re-creates it: `oc delete catalog catalog -n rhoai-model-registries`.
+- Node headroom kept at ~4 pods: 246/250 running.
