@@ -296,7 +296,9 @@ bash -c 'source common/lib.sh; echo "LLM=$LLM_BASE_URL model=$LLM_MODEL local=$L
 PATH="$(pwd)/common/testing:$PATH" labs/day02-serving/uc04-vllm-ai-gateway/run.sh
 ```
 
-6. Rebuild this page after README changes or after finishing a prerequisite lab. `--refresh-steps` re-captures every lab's printed steps through the dry-run shims, so the cluster isn't changed.
+6. For the story of what was run on this cluster (status, observations and fixes per lab, in run order), open the run sheet: `python3 tools/build_lab_guide.py && open lab-guide.html`.
+
+7. Rebuild this page after README changes or after finishing a prerequisite lab. `--refresh-steps` re-captures every lab's printed steps through the dry-run shims, so the cluster isn't changed.
 
 ```bash
 python3 tools/build_navigator.py --refresh-steps && open navigator.html

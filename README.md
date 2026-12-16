@@ -5,6 +5,10 @@ Scripts, manifests, and data for every use case in [RHOAI3.6_plan](RHOAI3.6_plan
 [`prod-app/`](prod-app/), that the Day 10 capstone runs end to end. Everything is set up
 for the cluster you are logged in to; see "Your cluster" below.
 
+**Start with the run sheet:** `python3 tools/build_lab_guide.py && open lab-guide.html` shows what was
+done on the cluster, in order: every lab with its status, what was observed, what was fixed, and the exact
+commands to run it yourself.
+
 **Browse it:**
 
 ```bash
