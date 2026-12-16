@@ -1,0 +1,37 @@
+# In-cluster trust verification (TLS + live tools/list + SAST report + external signature evidence).
+# run.sh creates the mcp-trust-evidence ConfigMap and turns the Job output into ConfigMap mcp-allowlist.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mcp-trust-verifier
+  namespace: "${NS_AGENTS}"
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: verifier
+          image: image-registry.openshift-image-registry.svc:5000/${NS_AGENTS}/mcp-trust-verifier:latest
+          args: [--print-report, --signature-evidence, /evidence/signature.json, --out, /tmp/report.json,
+                 --allowlist, /tmp/allowlist.json, --print-allowlist]
+          env:
+            - {name: NS_AGENTS, value: "${NS_AGENTS}"}
+            - {name: MCP_IMAGE, value: "${MCP_IMAGE}"}
+            - {name: MCP_CA_BUNDLE, value: /ca/service-ca.crt}
+            - {name: SAST_REPORT, value: /evidence/sast.json}
+            - {name: COSIGN_PUB, value: ""}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: ca, mountPath: /ca}
+            - {name: evidence, mountPath: /evidence}
+      volumes:
+        - name: ca
+          configMap: {name: service-ca-bundle}
+        - name: evidence
+          configMap: {name: mcp-trust-evidence}

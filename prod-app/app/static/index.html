@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acme Policy Assistant</title>
+<style>
+ body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#151515}
+ h1{font-size:1.4rem;border-bottom:3px solid #ee0000;padding-bottom:.4rem}
+ textarea{width:100%;height:5rem;font:inherit;padding:.5rem}
+ button{background:#ee0000;color:#fff;border:0;padding:.6rem 1.2rem;font:inherit;cursor:pointer;margin-top:.5rem}
+ #out{white-space:pre-wrap;background:#f5f5f5;padding:1rem;margin-top:1rem;min-height:3rem}
+ .meta{font-size:.8rem;color:#6a6e73;margin-top:.5rem}
+</style></head><body>
+<h1>Acme Policy Assistant</h1>
+<p>Ask about PTO, expenses, remote work, security, travel and other Acme Financial policies.</p>
+<textarea id="q" placeholder="How many PTO days do new employees get?"></textarea>
+<input id="key" type="password" placeholder="API key (if required)" style="width:100%;margin-top:.5rem;padding:.4rem">
+<button id="go">Ask</button>
+<div id="out"></div><div class="meta" id="meta"></div>
+<script>
+document.getElementById('go').onclick = async () => {
+  const out = document.getElementById('out'), meta = document.getElementById('meta');
+  out.textContent = 'Thinking...'; meta.textContent = '';
+  const headers = {'Content-Type': 'application/json'};
+  const key = document.getElementById('key').value; if (key) headers.Authorization = 'Bearer ' + key;
+  try {
+    const r = await fetch('/v1/ask', {method: 'POST', headers, body: JSON.stringify({question: document.getElementById('q').value})});
+    const j = await r.json();
+    if (!r.ok) { out.textContent = 'Error ' + r.status + ': ' + (j.detail || ''); return; }
+    out.textContent = j.answer;
+    meta.textContent = `route=${j.route} | ${j.latency_ms} ms | sources: ${j.citations.map(c => `[${c.index}] ${c.doc}`).join(', ') || 'none'} | request ${j.request_id}`;
+  } catch (e) { out.textContent = 'Request failed: ' + e; }
+};
+</script></body></html>

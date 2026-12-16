@@ -1,0 +1,15 @@
+# Publicly trusted certificate for the gateway hostname, from the cluster's cert-manager ACME
+# ClusterIssuer (DNS-01 on Route 53). Same issuer that signs the router's *.apps certificate.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ai-gateway-tls
+  namespace: ${AI_GATEWAY_NAMESPACE}
+spec:
+  secretName: ai-gateway-tls
+  dnsNames: [${AI_GATEWAY_HOST}]
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${GATEWAY_CERT_ISSUER}
+  privateKey: {rotationPolicy: Always}

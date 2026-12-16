@@ -1,0 +1,49 @@
+{{- range $key, $op := .Values.operators }}
+{{- if $op.enabled }}
+{{- if ne $op.operatorGroup "existing" }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $op.namespace }}
+  labels:
+    {{- include "rhoai.labels" $ | nindent 4 }}
+    openshift.io/cluster-monitoring: "true"
+  annotations:
+    {{- include "rhoai.wave" $.Values.syncWaves.namespaces | nindent 4 }}
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: {{ $op.name }}
+  namespace: {{ $op.namespace }}
+  labels:
+    {{- include "rhoai.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "rhoai.wave" $.Values.syncWaves.namespaces | nindent 4 }}
+{{- if eq $op.operatorGroup "all" }}
+spec: {}
+{{- else }}
+spec:
+  targetNamespaces:
+    - {{ $op.namespace }}
+{{- end }}
+{{- end }}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: {{ $op.name }}
+  namespace: {{ $op.namespace }}
+  labels:
+    {{- include "rhoai.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "rhoai.wave" $.Values.syncWaves.operators | nindent 4 }}
+spec:
+  name: {{ $op.name }}
+  channel: {{ $op.channel }}
+  source: {{ $op.source }}
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: {{ $op.installPlanApproval | default "Automatic" }}
+{{- end }}
+{{- end }}

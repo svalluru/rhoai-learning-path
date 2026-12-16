@@ -1,0 +1,34 @@
+# API-key authentication at the gateway. Keys are Secrets labelled app=ai-gateway in kuadrant-system
+# (created by scripts/create-api-key.sh). OpenAI clients send "Authorization: Bearer <key>".
+# Shape matches the kuadrant.io/v1 AuthPolicy example in rhcl-operator v1.4.3 (the version UC1 installs).
+# VERIFY: response.success.filters (identity -> userid/tier) once the CRD exists: oc explain authpolicy.spec.rules.response
+apiVersion: kuadrant.io/v1
+kind: AuthPolicy
+metadata:
+  name: ${MODEL_NAME}-auth
+  namespace: ${NS_MODELS}
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: ${MODEL_NAME}
+  rules:
+    authentication:
+      api-key:
+        apiKey:
+          allNamespaces: true
+          selector:
+            matchLabels: {app: ai-gateway}
+        credentials:
+          authorizationHeader:
+            prefix: Bearer
+    response:
+      success:
+        filters:
+          identity:
+            json:
+              properties:
+                userid:
+                  selector: auth.identity.metadata.annotations.secret\.kuadrant\.io/user-id
+                tier:
+                  selector: auth.identity.metadata.annotations.kuadrant\.io/tier

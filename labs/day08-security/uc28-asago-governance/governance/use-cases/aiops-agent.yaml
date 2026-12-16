@@ -1,0 +1,11 @@
+name: aiops-agent
+system: UC24 AIOps agent
+description: >
+  Receives infrastructure alerts, classifies incidents and launches Ansible Automation Platform job
+  templates that restart workloads, scale model servers, clean node disks or cordon GPU nodes.
+users: [SRE team, Alertmanager]
+data: [alert payloads, cluster events]
+capabilities: [alert_classification, infrastructure_change]
+actions_with_side_effects: [restart workload, scale deployment, drain node]
+deployment: {namespace: ai-agents, exposure: internal, endpoint: "http://aiops-agent.ai-agents.svc:8080/v1/alerts"}
+risk_tier: high

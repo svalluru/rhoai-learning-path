@@ -1,0 +1,23 @@
+# PREBUILT=1 only: the same Qwen3-8B target without speculation, for an apples-to-apples baseline.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ${SPEC_TARGET_NAME}
+  namespace: ${NS_MODELS}
+  labels: {opendatahub.io/dashboard: "true"}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda
+      storageUri: ${SPEC_TARGET_URI}
+      args:
+        - --max-model-len=4096
+        - --gpu-memory-utilization=0.92
+      resources:
+        requests: {cpu: "2", memory: 16Gi, nvidia.com/gpu: "1"}
+        limits: {cpu: "8", memory: 24Gi, nvidia.com/gpu: "1"}

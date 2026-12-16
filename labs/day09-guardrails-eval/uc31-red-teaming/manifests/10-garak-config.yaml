@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garak-target
+  namespace: ${NS_EVAL}
+data:
+  # garak OpenAICompatible generator options (no secret here: the key comes from Secret remote-llm
+  # as OPENAICOMPATIBLE_API_KEY / OPENAI_API_KEY env). VERIFY key names against your garak version:
+  #   python -m garak --plugin_info generators.openai.OpenAICompatible
+  generator.json: |
+    {"openai": {"OpenAICompatible": {
+        "uri": "${REDTEAM_TARGET_URL}",
+        "model": "${REDTEAM_TARGET_MODEL}",
+        "suppressed_params": ["n", "frequency_penalty", "presence_penalty"],
+        "max_tokens": 256}}}

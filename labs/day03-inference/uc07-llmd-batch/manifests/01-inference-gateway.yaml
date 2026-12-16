@@ -1,0 +1,22 @@
+# Only for clusters WITHOUT the RHOAI llm-d gateway. RHOAI 3.5 creates Gateway "openshift-ai-inference"
+# in openshift-ingress (class openshift-ai-inference) - the lab cluster has it, so run.sh skips this file.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: openshift-default
+spec:
+  controllerName: openshift.io/gateway-controller/v1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: openshift-ai-inference
+  namespace: openshift-ingress
+spec:
+  gatewayClassName: openshift-default
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces: {from: All}

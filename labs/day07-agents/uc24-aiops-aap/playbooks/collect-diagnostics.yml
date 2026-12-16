@@ -1,0 +1,28 @@
+---
+# Read-only evidence collection; safe default for unknown and security categories.
+- name: AIOps - Collect diagnostics
+  hosts: localhost
+  gather_facts: false
+  vars:
+    target_namespace: default
+    alert_name: unknown
+  tasks:
+    - name: Recent events
+      kubernetes.core.k8s_info:
+        kind: Event
+        namespace: "{{ target_namespace }}"
+      register: events
+
+    - name: Non-running pods
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ target_namespace }}"
+        field_selectors: [status.phase!=Running]
+      register: pods
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          alert: "{{ alert_name }}"
+          warning_events: "{{ events.resources | selectattr('type', 'equalto', 'Warning') | map(attribute='message') | list | last(20) | default([]) }}"
+          non_running_pods: "{{ pods.resources | map(attribute='metadata.name') | list }}"

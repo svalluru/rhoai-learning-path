@@ -1,0 +1,31 @@
+---
+# High risk: only launched after human approval (catalog requires_approval: true).
+- name: AIOps - Cordon faulty GPU node
+  hosts: localhost
+  gather_facts: false
+  vars:
+    target_node: ""
+  tasks:
+    - name: Cordon node
+      kubernetes.core.k8s_drain:
+        name: "{{ target_node }}"
+        state: cordon
+
+    - name: Drain node (respect PDBs)
+      kubernetes.core.k8s_drain:
+        name: "{{ target_node }}"
+        state: drain
+        delete_options:
+          ignore_daemonsets: true
+          delete_emptydir_data: true
+          wait_timeout: 600
+
+    - name: Label for hardware ticket
+      kubernetes.core.k8s:
+        state: patched
+        kind: Node
+        name: "{{ target_node }}"
+        definition:
+          metadata:
+            labels:
+              aiops.redhat.com/hardware-fault: "true"

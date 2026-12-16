@@ -1,0 +1,24 @@
+{{- if .Values.route.enabled }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "pa.fullname" . }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+  annotations:
+    haproxy.router.openshift.io/timeout: {{ printf "%ds" (int .Values.route.timeoutSeconds) | quote }}
+    haproxy.router.openshift.io/hsts_header: max-age=31536000;includeSubDomains;preload
+    {{- if .Values.route.rateLimit.enabled }}
+    haproxy.router.openshift.io/rate-limit-connections: "true"
+    haproxy.router.openshift.io/rate-limit-connections.concurrent-tcp: {{ .Values.route.rateLimit.concurrentConnections | quote }}
+    haproxy.router.openshift.io/rate-limit-connections.rate-http: {{ .Values.route.rateLimit.httpRate | quote }}
+    {{- end }}
+spec:
+  {{- with .Values.route.host }}
+  host: {{ . }}
+  {{- end }}
+  to: {kind: Service, name: {{ include "pa.fullname" . }}, weight: 100}
+  port: {targetPort: http}
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+{{- end }}

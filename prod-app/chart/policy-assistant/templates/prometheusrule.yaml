@@ -1,0 +1,45 @@
+{{- if .Values.monitoring.prometheusRule }}
+{{- $job := include "pa.fullname" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "pa.fullname" . }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: policy-assistant.slo
+      rules:
+        - record: pa:request_latency_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (le) (rate(pa_request_latency_seconds_bucket{job="{{ $job }}"}[5m])))
+        - record: pa:error_ratio_5m
+          expr: |
+            sum(rate(pa_requests_total{job="{{ $job }}",route=~"llm_unavailable|degraded"}[5m]))
+            / clamp_min(sum(rate(pa_requests_total{job="{{ $job }}"}[5m])), 1e-9)
+        - record: pa:tokens_per_second_5m
+          expr: sum by (kind) (rate(pa_llm_tokens_total{job="{{ $job }}"}[5m]))
+        - alert: PolicyAssistantHighLatency
+          expr: pa:request_latency_seconds:p95_5m > {{ .Values.monitoring.sloLatencyP95Seconds }}
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Policy Assistant p95 latency above {{ .Values.monitoring.sloLatencyP95Seconds }}s
+            description: Check vLLM queue depth (vllm:num_requests_waiting) and GPU saturation (Day 4 dashboards).
+        - alert: PolicyAssistantErrorBudgetBurn
+          expr: pa:error_ratio_5m > {{ .Values.monitoring.sloErrorRatio }}
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: More than {{ mulf .Values.monitoring.sloErrorRatio 100 }}% of requests failing on the LLM backend
+        - alert: PolicyAssistantGuardrailSpike
+          expr: sum(rate(pa_guardrail_events_total{job="{{ $job }}",stage="input"}[10m])) > 0.5
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Sustained guardrail blocks - possible prompt-injection campaign; review audit logs.
+        - alert: PolicyAssistantNoReadyPods
+          expr: sum(up{job="{{ $job }}"}) == 0
+          for: 3m
+          labels: {severity: critical}
+          annotations:
+            summary: No Policy Assistant pods are being scraped
+{{- end }}

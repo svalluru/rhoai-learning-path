@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pa.fullname" . }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+data:
+  APP_LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  APP_LLM_BASE_URL: {{ .Values.config.llmBaseUrl | quote }}
+  APP_LLM_MODEL: {{ .Values.config.llmModel | quote }}
+  APP_LLM_TIMEOUT_S: {{ .Values.config.llmTimeoutSeconds | quote }}
+  APP_LLM_MAX_TOKENS: {{ .Values.config.llmMaxTokens | quote }}
+  APP_LLM_MAX_RETRIES: {{ .Values.config.llmMaxRetries | quote }}
+  APP_LLM_EXTRA_HEADERS: {{ .Values.config.llmExtraHeaders | toJson | quote }}
+  APP_EMBED_BASE_URL: {{ .Values.config.embedBaseUrl | quote }}
+  APP_EMBED_MODEL: {{ .Values.config.embedModel | quote }}
+  APP_RETRIEVER: {{ .Values.config.retriever | quote }}
+  APP_TOP_K: {{ .Values.config.topK | quote }}
+  APP_CHUNK_SIZE: {{ .Values.config.chunkSize | quote }}
+  APP_CHUNK_OVERLAP: {{ .Values.config.chunkOverlap | quote }}
+  APP_GUARDRAILS_MODE: {{ .Values.config.guardrailsMode | quote }}
+  APP_GUARDRAILS_URL: {{ .Values.config.guardrailsUrl | quote }}
+  APP_GUARDRAILS_CONFIG_ID: {{ .Values.config.guardrailsConfigId | quote }}
+  APP_GUARDRAILS_FACT_CHECK: {{ .Values.config.guardrailsFactCheck | quote }}
+  {{- if and (eq .Values.config.guardrailsMode "nemo") .Values.config.guardrailsAuth }}
+  APP_GUARDRAILS_TOKEN_FILE: /var/run/secrets/guardrails/token
+  APP_GUARDRAILS_CA_FILE: /var/run/secrets/guardrails-ca/service-ca.crt
+  {{- end }}
+  APP_AGENT_URL: {{ .Values.config.agentUrl | quote }}
+  APP_OTEL_ENDPOINT: {{ .Values.config.otelEndpoint | quote }}
+  APP_SERVICE_NAME: {{ include "pa.fullname" . | quote }}
+  WEB_CONCURRENCY: {{ .Values.config.webConcurrency | quote }}
+{{- if and (eq .Values.config.guardrailsMode "nemo") .Values.config.guardrailsAuth }}
+---
+# OpenShift service-ca operator injects its CA bundle (key service-ca.crt) into this ConfigMap.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pa.fullname" . }}-service-ca
+  labels: {{- include "pa.labels" . | nindent 4 }}
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+data: {}
+{{- end }}

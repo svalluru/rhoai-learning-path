@@ -1,0 +1,15 @@
+# Build context is assembled by run.sh: this directory + data/policies + vendor/ (UC26 policy engine).
+FROM registry.access.redhat.com/ubi9/python-311:latest
+WORKDIR /opt/app-root/src
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY supervisor/ supervisor/
+COPY data/policies/ /opt/app/data/policies/
+COPY vendor/ /opt/app/vendor/
+ENV KNOWLEDGE_DIR=/opt/app/data/policies \
+    PYTHONPATH=/opt/app/vendor \
+    PYTHONUNBUFFERED=1
+# Runs as the random non-root UID OpenShift assigns (restricted-v2 SCC).
+USER 1001
+EXPOSE 8080
+CMD ["uvicorn", "supervisor.server:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "2"]

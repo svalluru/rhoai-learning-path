@@ -1,0 +1,23 @@
+# Build from the repo root so the policy corpus can be baked in:
+#   podman build -f prod-app/Containerfile -t policy-assistant:1.0.0 .
+FROM registry.access.redhat.com/ubi9/python-311:latest AS build
+WORKDIR /opt/app-root/src
+COPY prod-app/requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
+
+FROM registry.access.redhat.com/ubi9/python-311:latest
+LABEL name="policy-assistant" \
+      summary="Acme Policy Assistant - RAG + guardrails on Red Hat OpenShift AI" \
+      io.openshift.tags="rhoai,rag,llm"
+WORKDIR /opt/app-root/src
+COPY --from=build /opt/app-root/lib/python3.11/site-packages /opt/app-root/lib/python3.11/site-packages
+COPY --from=build /opt/app-root/bin /opt/app-root/bin
+COPY prod-app/app ./app
+COPY data/policies ./data/policies
+ENV APP_DOCS_DIR=/opt/app-root/src/data/policies \
+    PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    WEB_CONCURRENCY=2
+# Runs as an arbitrary UID under the restricted-v2 SCC (group 0 owns app-root).
+USER 1001
+EXPOSE 8080
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers ${WEB_CONCURRENCY} --no-access-log --proxy-headers --forwarded-allow-ips='*'"]

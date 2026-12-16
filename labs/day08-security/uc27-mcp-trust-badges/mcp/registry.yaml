@@ -1,0 +1,38 @@
+# MCP servers known to this cluster. Badges are NOT taken from here - verify_mcp_trust.py
+# derives them from evidence (signature, TLS handshake, SAST report, live tool annotations).
+# `catalog_badges` records what the OpenShift AI catalog card shows, for comparison.
+servers:
+  - name: policy-docs
+    tier: internal
+    publisher: platform-team
+    url: https://policy-docs-mcp.${NS_AGENTS}.svc:8443/mcp
+    image: ${MCP_IMAGE}
+    cosign_key: ${COSIGN_PUB}         # path to cosign.pub (workstation check in run.sh)
+    sast_report: ${SAST_REPORT}
+    ca_bundle: ${MCP_CA_BUNDLE}
+    tools_reviewed: [list_policies, get_policy, search_policies]
+    catalog_badges: []
+
+  # Catalog servers from OpenShift AI (badges as shown in the 3.5 catalog, article #47).
+  - name: openshift-mcp-server
+    tier: red-hat
+    publisher: Red Hat
+    catalog_badges: [verified_source, secure_endpoint, sast, read_only_tools]
+  - name: aap-mcp-server
+    tier: red-hat
+    publisher: Red Hat
+    catalog_badges: [verified_source, secure_endpoint, sast, read_only_tools]
+  - name: insights-mcp-server
+    tier: red-hat
+    publisher: Red Hat
+    catalog_badges: [verified_source, secure_endpoint, sast]
+    tools_reviewed: [all]          # platform lead reviewed the non-read-only tools once
+  - name: terraform-mcp-server
+    tier: partner
+    publisher: HashiCorp
+    catalog_badges: [verified_source, secure_endpoint]
+    tools_reviewed: [all]          # cloud ops reviewed; staging use only
+  - name: mongodb-mcp-server
+    tier: community
+    publisher: MongoDB community
+    catalog_badges: [verified_source, secure_endpoint]

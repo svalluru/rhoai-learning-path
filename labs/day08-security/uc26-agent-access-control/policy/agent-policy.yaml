@@ -1,0 +1,93 @@
+# Agent access policy (UC26). Default deny: an agent may only use the tools, data and APIs listed.
+# Enforced in-process by scripts/policy_engine.py (UC22 tools call it before every execution) and,
+# for network APIs, at the AI Gateway by manifests/30-authpolicy.yaml (same identities).
+version: 1
+default: deny
+audit_log: results/uc26-audit.jsonl
+
+agents:
+  supervisor:
+    identity: system:serviceaccount:ai-agents:agent-supervisor
+    tools:
+      transfer_to_research: {}
+      transfer_to_code: {}
+      transfer_to_summarizer: {}
+      finish: {}
+    data: {allow: [], deny: []}
+    apis:
+      - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
+      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+    rate_limit_per_minute: 120
+
+  research:
+    identity: system:serviceaccount:ai-agents:agent-research
+    tools:
+      search_knowledge_base:
+        args:
+          query: {max_length: 500}
+      read_document:
+        data_arg: name               # the argument is a data resource -> also checked against `data`
+        data_prefix: "kb:policies/"
+        args:
+          name: {pattern: "^[a-z0-9][a-z0-9-]*\\.md$"}   # no paths, no traversal
+    data:
+      allow: ["kb:policies/*"]
+      deny: ["kb:policies/*salary*", "kb:policies/*-confidential.md"]
+    apis:
+      - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
+      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+    rate_limit_per_minute: 60
+
+  code:
+    identity: system:serviceaccount:ai-agents:agent-code
+    tools:
+      run_python:
+        args:
+          code:
+            max_length: 4000
+            deny_patterns:            # defence in depth; UC25 containment is the real boundary
+              - "\\bimport\\s+(socket|subprocess|ctypes|requests|urllib|http)\\b"
+              - "\\bfrom\\s+(socket|subprocess|ctypes|requests|urllib|http)\\b"
+              - "\\bos\\.(system|popen|exec\\w*|spawn\\w*|fork)\\b"
+              - "__import__\\s*\\("
+              - "open\\s*\\(\\s*['\"]/(etc|proc|var|run)"
+    data: {allow: [], deny: ["*"]}
+    apis: []                          # no network at all
+    rate_limit_per_minute: 30
+
+  summarizer:
+    identity: system:serviceaccount:ai-agents:agent-summarizer
+    tools:
+      count_words: {}
+    data: {allow: [], deny: []}
+    apis:
+      - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
+      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+    rate_limit_per_minute: 60
+
+  aiops:
+    identity: system:serviceaccount:ai-agents:agent-aiops
+    tools:
+      classify_alert: {}
+      launch_job_template:
+        requires_approval_when:
+          job_template: ["AIOps - Cordon faulty GPU node", "AIOps - Collect diagnostics"]
+        args:
+          job_template:
+            enum:
+              - "AIOps - Restart crashlooping workload"
+              - "AIOps - Node disk cleanup"
+              - "AIOps - Renew certificate"
+              - "AIOps - Scale model server"
+              - "AIOps - Cordon faulty GPU node"
+              - "AIOps - Collect diagnostics"
+          extra_vars: {}
+    data:
+      allow: ["k8s:ai-models/*", "k8s:shop/*"]
+      deny: ["k8s:*/secrets/*"]
+    apis:
+      - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
+      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+      - {host: "aap.example.com", methods: [GET], paths: ["/api/controller/v2/job_templates/*"]}
+      - {host: "aap.example.com", methods: [POST], paths: ["/api/controller/v2/job_templates/*/launch/"]}
+    rate_limit_per_minute: 20

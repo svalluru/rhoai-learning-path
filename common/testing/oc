@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Dry-run shim for testing lab scripts against a live cluster without changing it:
+#   PATH="$(pwd)/common/testing:$PATH" labs/.../run.sh
+# Read-only verbs go to the real oc; anything that would change the cluster is printed instead.
+real="$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v "common/testing" | paste -sd: -)" command -v oc)"
+case "${1:-}" in
+  get|describe|explain|whoami|version|api-resources|api-versions|auth|logs|status|project|projects|extract|wait)
+    exec "$real" "$@" ;;
+  apply|create)
+    # keep client-side dry-runs real (used to build YAML), print the rest
+    if printf '%s\n' "$@" | grep -q -- '--dry-run=client'; then exec "$real" "$@"; fi
+    for a in "$@"; do [[ "$a" == "-" ]] && cat >/dev/null; done   # drain stdin (avoid SIGPIPE upstream)
+    echo "[dry-run] oc $*" >&2 ;;
+  *) for a in "$@"; do [[ "$a" == "-" ]] && cat >/dev/null; done; echo "[dry-run] oc $*" >&2 ;;
+esac
+exit 0

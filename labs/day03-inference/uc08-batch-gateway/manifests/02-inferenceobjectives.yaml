@@ -1,0 +1,25 @@
+# Request-level priority at the llm-d Endpoint Picker. Requests name their objective with the
+# x-gateway-inference-objective header. Under saturation, lower-priority (negative = sheddable) requests
+# are queued/shed first, protecting interactive latency on the shared GPUs.
+# API checked on the lab cluster: llm-d.ai/v1alpha2 (spec.priority, spec.poolRef; poolRef group defaults to
+# inference.networking.k8s.io, the v1 InferencePool the LLMInferenceService creates).
+# VERIFY: header name x-gateway-inference-objective for the EPP version RHOAI 3.5.6 ships (0.10.0).
+apiVersion: llm-d.ai/v1alpha2
+kind: InferenceObjective
+metadata:
+  name: interactive
+  namespace: ${NS_MODELS}
+spec:
+  priority: 100
+  poolRef:
+    name: ${LLMD_POOL}
+---
+apiVersion: llm-d.ai/v1alpha2
+kind: InferenceObjective
+metadata:
+  name: batch
+  namespace: ${NS_MODELS}
+spec:
+  priority: -10
+  poolRef:
+    name: ${LLMD_POOL}

@@ -1,0 +1,8 @@
+Acme Policy Assistant {{ .Chart.AppVersion }} deployed to {{ .Release.Namespace }}.
+
+  retriever:  {{ .Values.config.retriever }}
+  guardrails: {{ .Values.config.guardrailsMode }}
+  LLM:        {{ .Values.config.llmBaseUrl }}
+
+URL:   https://$(oc get route {{ include "pa.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{.spec.host}')
+Smoke: prod-app/scripts/smoke-test.sh

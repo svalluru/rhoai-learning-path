@@ -1,0 +1,18 @@
+# CLUSTER-ADMIN ONLY - not applied by run.sh. Requires the Loki Operator and an S3 secret.
+# Audit trails usually need long retention: 365 days below (match your regulator's requirement).
+apiVersion: loki.grafana.com/v1
+kind: LokiStack
+metadata:
+  name: logging-loki
+  namespace: openshift-logging
+spec:
+  size: 1x.extra-small
+  storage:
+    schemas:
+      - {version: v13, effectiveDate: "2024-10-01"}
+    secret: {name: logging-loki-s3, type: s3}
+  storageClassName: ${STORAGE_CLASS}
+  tenants: {mode: openshift-logging}
+  limits:
+    global:
+      retention: {days: 365}

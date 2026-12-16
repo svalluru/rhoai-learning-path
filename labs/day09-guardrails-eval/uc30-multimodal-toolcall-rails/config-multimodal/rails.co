@@ -1,0 +1,8 @@
+define bot refuse unsafe image
+  "I can't process that image because it appears to violate the ACME acceptable-use policy."
+
+define subflow check image safety
+  $image_ok = execute check_image_safety
+  if not $image_ok
+    bot refuse unsafe image
+    stop

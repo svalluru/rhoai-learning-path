@@ -1,0 +1,65 @@
+# Fallback when the TrustyAI NemoGuardrails CRD is not available on your cluster.
+# Not applied by run.sh unless USE_PLAIN_DEPLOYMENT=1. Plain HTTP on 8000, no auth proxy:
+# protect it with the NetworkPolicy below and/or put it behind the AI Gateway.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guardrails
+  namespace: ${NS_GUARDRAILS}
+  labels: {app: guardrails}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: guardrails}}
+  template:
+    metadata: {labels: {app: guardrails}}
+    spec:
+      containers:
+        - name: nemo
+          # Same image the TrustyAI operator uses on this cluster (trustyai-service-operator-config: nemo-guardrails-image)
+          image: registry.redhat.io/rhoai/odh-trustyai-nemo-guardrails-server-rhel9@sha256:377f6742efb6050310a294c1c74f9c8543296614a999f59977e1c01b4d52ceb0
+          # The operator runs this image with no args - only CONFIG_ID - and mounts configs under
+          # /app/config/<id> (operator source, rhoai-3.5). Same here.
+          env:
+            - {name: CONFIG_ID, value: rhoai-labs}
+            - name: OPENAI_API_KEY
+              valueFrom: {secretKeyRef: {name: remote-llm, key: LLM_API_KEY}}
+            - name: OPENAI_API_BASE
+              valueFrom: {secretKeyRef: {name: remote-llm, key: LLM_BASE_URL}}
+          ports: [{containerPort: 8000, name: http}]
+          readinessProbe:
+            httpGet: {path: /v1/rails/configs, port: 8000}
+            initialDelaySeconds: 10
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+          volumeMounts:
+            - {name: cfg, mountPath: /app/config/rhoai-labs}
+      volumes:
+        - name: cfg
+          configMap: {name: guardrails-config-rhoai-labs}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guardrails
+  namespace: ${NS_GUARDRAILS}
+spec:
+  selector: {app: guardrails}
+  ports: [{name: http, port: 8000, targetPort: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: guardrails-ingress
+  namespace: ${NS_GUARDRAILS}
+spec:
+  podSelector: {matchLabels: {app: guardrails}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {rhoai-labs/guardrails-consumer: "true"}

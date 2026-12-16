@@ -1,0 +1,46 @@
+# kube-rbac-proxy (in front of NeMo, port 443) authorizes callers with a SubjectAccessReview.
+# The operator's kube-rbac-proxy-config sets `resourceName: guardrails-service`, but kube-rbac-proxy's
+# field is `name`, so the name is ignored and the SAR asks for `get services` (unnamed) in
+# ${NS_GUARDRAILS}. Verified live: with resourceNames the proxy returned 403
+# ("Forbidden (user=..., verb=get, resource=services, subresource=)") although
+# `oc auth can-i get services/guardrails-service` said yes. So this Role grants get on all Services
+# in the guardrails namespace only (read-only, namespace-scoped). Re-add resourceNames once the
+# operator template is fixed.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: guardrails-consumer
+  namespace: ${NS_GUARDRAILS}
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: guardrails-consumers
+  namespace: ${NS_GUARDRAILS}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: guardrails-consumer
+subjects:
+  - kind: ServiceAccount
+    name: guardrails-client
+    namespace: ${NS_GUARDRAILS}
+  - kind: ServiceAccount
+    name: default
+    namespace: ${NS_PROD}
+  - kind: ServiceAccount          # prod-app Helm release (prod-app/chart/policy-assistant)
+    name: policy-assistant
+    namespace: ${NS_PROD}
+  - kind: ServiceAccount
+    name: default
+    namespace: ${NS_AGENTS}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: guardrails-client
+  namespace: ${NS_GUARDRAILS}

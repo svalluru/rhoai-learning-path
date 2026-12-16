@@ -1,0 +1,18 @@
+# Trace store. Requires the Tempo Operator (Red Hat build: "Tempo Operator") - cluster admin installs it.
+# VERIFY: generated Service names (tempo-<name>, tempo-<name>-jaegerui) for your operator version.
+apiVersion: tempo.grafana.com/v1alpha1
+kind: TempoMonolithic
+metadata:
+  name: traces
+  namespace: ${NS_PLATFORM}
+spec:
+  storage:
+    traces:
+      backend: pv
+      size: 20Gi
+  jaegerui:
+    enabled: true
+    route:
+      enabled: true
+  resources:
+    limits: {cpu: "2", memory: 4Gi}

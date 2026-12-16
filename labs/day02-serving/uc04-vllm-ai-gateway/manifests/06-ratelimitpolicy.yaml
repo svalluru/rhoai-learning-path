@@ -1,0 +1,28 @@
+# Request-count limit per API key (protects against floods regardless of prompt size).
+apiVersion: kuadrant.io/v1
+kind: RateLimitPolicy
+metadata:
+  name: ${MODEL_NAME}-requests
+  namespace: ${NS_MODELS}
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: ${MODEL_NAME}
+  limits:
+    per-user:
+      rates:
+        - {limit: ${REQUESTS_PER_MINUTE}, window: 1m}
+      when:
+        - predicate: 'auth.identity.tier != "service"'
+      counters:
+        - expression: auth.identity.userid
+    # Application identities (keys created with tier "service", e.g. the capstone's prod app) make several
+    # gateway calls per user request (NeMo self-checks + generation) and need a higher ceiling.
+    per-service:
+      rates:
+        - {limit: ${SERVICE_REQUESTS_PER_MINUTE}, window: 1m}
+      when:
+        - predicate: 'auth.identity.tier == "service"'
+      counters:
+        - expression: auth.identity.userid

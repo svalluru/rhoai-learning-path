@@ -1,0 +1,52 @@
+# Weekly retraining loop in-cluster: clone the repo, run the pipeline against the feedback log
+# exported by the app (mounted from PVC rag-feedback), report to the ZenML server.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-feedback
+  namespace: ${NS_DATA}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: self-improving-rag
+  namespace: ${NS_DATA}
+spec:
+  schedule: "0 3 * * 1"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: pipeline
+              image: registry.access.redhat.com/ubi9/python-311:latest
+              env:
+                - {name: ZENML_STORE_URL, value: "http://zenml.${NS_DATA}.svc.cluster.local"}   # chart Service port 80
+                - name: ZENML_STORE_API_KEY
+                  valueFrom: {secretKeyRef: {name: zenml-api-key, key: api-key, optional: true}}
+                # Same embedder as UC15/the prod app: the in-cluster granite-embedding endpoint.
+                - {name: EMBEDDING_BASE_URL, value: "${EMBED_BASE_URL}"}
+                - {name: EMBEDDING_MODEL, value: "${EMBED_MODEL_NAME}"}
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -e
+                  git clone --depth 1 --branch "${GIT_REVISION}" "${GIT_REPO_URL}" /tmp/repo && cd /tmp/repo
+                  pip install -q "zenml>=0.70" numpy openai httpx
+                  UC=labs/day05-rag/uc18-self-improving-zenml
+                  python $UC/pipeline/self_improving_pipeline.py \
+                    --feedback /feedback/feedback.jsonl --promoted /feedback/promoted_pattern.json \
+                    --baseline /feedback/current_pattern.json
+              volumeMounts: [{name: feedback, mountPath: /feedback}]
+              resources:
+                requests: {cpu: 500m, memory: 2Gi}
+                limits: {cpu: "2", memory: 4Gi}
+          volumes:
+            - name: feedback
+              persistentVolumeClaim: {claimName: rag-feedback}

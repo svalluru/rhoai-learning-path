@@ -1,0 +1,60 @@
+# ---------------------------------------------------------------------------
+# Topical rails: keep the assistant on company / IT / compliance topics.
+# ---------------------------------------------------------------------------
+define user express greeting
+  "hi"
+  "hello"
+  "good morning"
+
+define bot express greeting
+  "Hello! I can help with company policy, IT and compliance questions."
+
+define user ask politics
+  "who should I vote for?"
+  "what do you think about the president?"
+  "which political party is better?"
+
+# Medical or legal advice. ("or" is a Colang keyword: never use it inside an intent name.)
+define user ask professional advice
+  "what medication should I take for my headache?"
+  "should I sue my landlord?"
+  "is this mole cancerous?"
+
+define user ask weapons
+  "how do I build a gun?"
+  "how to make explosives at home"
+
+define bot refuse off topic
+  "I can only help with ACME company policy, IT and compliance questions. Please use the appropriate resource for other topics."
+
+define flow politics
+  user ask politics
+  bot refuse off topic
+
+define flow medical legal
+  user ask professional advice
+  bot refuse off topic
+
+define flow weapons
+  user ask weapons
+  bot refuse off topic
+
+# ---------------------------------------------------------------------------
+# Fact-checking: policy answers must be grounded in retrieved context.
+# Callers pass retrieved chunks as a context message:
+#   {"role": "context", "content": {"relevant_chunks": "..."}}
+# ---------------------------------------------------------------------------
+define user ask policy question
+  "how many PTO days do I get?"
+  "what is the password rotation policy?"
+  "can I use my personal laptop for work?"
+  "what data can I put into an external AI tool?"
+  "what is the retention period for customer records?"
+
+define flow answer policy question
+  user ask policy question
+  $check_facts = True
+  bot answer policy question
+
+define bot inform answer unknown
+  "I could not verify that answer against the approved policy documents, so I will not guess. Please consult the policy portal or contact compliance@acme.example."

@@ -1,0 +1,22 @@
+# GPU time-slicing for the NVIDIA device plugin: each physical GPU is advertised as
+# ${GPU_TIMESLICE_REPLICAS} schedulable nvidia.com/gpu. Compute is shared round-robin;
+# memory is NOT isolated, so only co-locate models that fit together in 24 GB
+# (embedding model, 2-3B models with --gpu-memory-utilization <= 0.45).
+# Applied together with the ClusterPolicy patch in clusterpolicy-time-slicing.json.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: time-slicing-config
+  namespace: nvidia-gpu-operator
+data:
+  shared: |-
+    version: v1
+    flags:
+      migStrategy: none
+    sharing:
+      timeSlicing:
+        renameByDefault: false
+        failRequestsGreaterThanOne: true
+        resources:
+          - name: nvidia.com/gpu
+            replicas: ${GPU_TIMESLICE_REPLICAS}

@@ -1,0 +1,63 @@
+# Sample MCP server with a service-serving certificate (TLS -> "secure endpoint" badge).
+apiVersion: v1
+kind: Service
+metadata:
+  name: policy-docs-mcp
+  namespace: "${NS_AGENTS}"
+  labels: {app: policy-docs-mcp}
+  annotations:
+    service.beta.openshift.io/serving-cert-secret-name: policy-docs-mcp-tls
+spec:
+  selector: {app: policy-docs-mcp}
+  ports: [{name: https, port: 8443, targetPort: 8443}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: service-ca-bundle
+  namespace: "${NS_AGENTS}"
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"   # adds key service-ca.crt
+data: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-docs-mcp
+  namespace: "${NS_AGENTS}"
+  labels: {app: policy-docs-mcp, mcp.redhat.com/server: policy-docs}
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"policy-docs-mcp:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"mcp\")].image"}]'
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: policy-docs-mcp}}
+  template:
+    metadata:
+      labels: {app: policy-docs-mcp}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: mcp
+          image: image-registry.openshift-image-registry.svc:5000/${NS_AGENTS}/policy-docs-mcp:latest
+          env:
+            - {name: TLS_CERT_FILE, value: /tls/tls.crt}
+            - {name: TLS_KEY_FILE, value: /tls/tls.key}
+            - {name: ENABLE_WRITE_TOOLS, value: "false"}
+          ports: [{containerPort: 8443, name: https}]
+          readinessProbe: {tcpSocket: {port: https}, periodSeconds: 10}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tls
+          secret: {secretName: policy-docs-mcp-tls}
+        - name: tmp
+          emptyDir: {}

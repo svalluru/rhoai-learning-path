@@ -1,0 +1,12 @@
+# Self-service backup created by the tenant (no access to openshift-adp needed).
+apiVersion: oadp.openshift.io/v1alpha1
+kind: NonAdminBackup
+metadata:
+  name: ${WORKLOAD_APP}-manual
+  namespace: ${TENANT_NS}
+spec:
+  backupSpec:
+    snapshotMoveData: true
+    ttl: 72h0m0s
+    labelSelector:
+      matchLabels: {app: ${WORKLOAD_APP}}

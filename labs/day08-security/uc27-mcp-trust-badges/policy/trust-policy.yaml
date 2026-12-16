@@ -1,0 +1,19 @@
+# MCP trust policy (UC27). Badge names follow the OpenShift AI MCP catalog:
+#   verified_source  - origin checked: image signature verifies against the publisher key
+#   secure_endpoint  - TLS endpoint, certificate validates
+#   sast             - static analysis report present with no HIGH findings
+#   read_only_tools  - every exposed tool is annotated readOnlyHint=true (checked live)
+# Rule from the Red Hat article: production agents only use servers with all 4 badges;
+# dev/staging may use servers with at least 2, once a human has reviewed the tool list.
+environments:
+  production:
+    required_badges: [verified_source, secure_endpoint, sast, read_only_tools]
+  staging:
+    min_badges: 2
+    required_badges: [verified_source, secure_endpoint]
+    require_tool_review: true
+    review_exempt_badges: [read_only_tools]   # read-only servers cannot change anything
+  development:
+    min_badges: 2
+    require_tool_review: true
+    review_exempt_badges: [read_only_tools]

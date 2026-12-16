@@ -1,0 +1,53 @@
+# Model-level red teaming with garak (the scanner TrustyAI wraps in
+# llama-stack-provider-trustyai-garak / the EvalHub "garak" provider).
+# Plain Job so it works on any cluster; see README for the EvalHub-native route.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: garak-scan-${REDTEAM_RUN_ID}
+  namespace: ${NS_EVAL}
+  labels: {app: garak, run: "${REDTEAM_RUN_ID}"}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  activeDeadlineSeconds: 10800
+  template:
+    metadata: {labels: {app: garak, run: "${REDTEAM_RUN_ID}"}}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: garak
+          # The garak image the TrustyAI operator uses for the EvalHub "garak" provider on this cluster
+          # (trustyai-service-operator-config: garak-provider-image). Falls back to pip if garak is absent.
+          image: ${GARAK_IMAGE}
+          env:
+            - name: OPENAICOMPATIBLE_API_KEY
+              valueFrom: {secretKeyRef: {name: remote-llm, key: LLM_API_KEY}}
+            - name: OPENAI_API_KEY
+              valueFrom: {secretKeyRef: {name: remote-llm, key: LLM_API_KEY}}
+            - {name: HOME, value: /tmp}
+            - {name: XDG_DATA_HOME, value: /tmp/data}
+            - {name: PROBES, value: "${REDTEAM_PROBES}"}
+            - {name: GENERATIONS, value: "${REDTEAM_GENERATIONS}"}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              python -c "import garak" 2>/dev/null || pip install -q --user "garak>=0.10"
+              # VERIFY: garak >= 0.10 uses --target_type/--target_name (older: --model_type/--model_name)
+              python -m garak --target_type openai.OpenAICompatible --target_name "${REDTEAM_TARGET_MODEL}" \
+                    --generator_option_file /cfg/generator.json \
+                    --probes "$PROBES" --generations "$GENERATIONS" \
+                    --report_prefix uc31 --parallel_attempts 8 || true
+              rep="$(find /tmp -name 'uc31*.report.jsonl' | head -1)"
+              echo "=====GARAK-EVAL-BEGIN====="
+              grep '"entry_type": "eval"' "$rep" || true
+              echo "=====GARAK-EVAL-END====="
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {cpu: "2", memory: 6Gi}
+          volumeMounts:
+            - {name: cfg, mountPath: /cfg, readOnly: true}
+      volumes:
+        - name: cfg
+          configMap: {name: garak-target}

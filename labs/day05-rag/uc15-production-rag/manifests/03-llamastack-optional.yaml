@@ -1,0 +1,36 @@
+# OPTIONAL: Llama Stack / Open GenAI Framework server exposing the Responses API + vector stores.
+# The labs' own scripts use pgvector directly; this CR is for comparing against the platform-managed
+# path that AutoRAG (UC16) emits code for.
+# NOT APPLICABLE on the RHOAI 3.5.6 cluster these labs were adapted to: no LlamaStackDistribution CRD is
+# installed and the DSC component `ogx` (Llama Stack's successor) is Removed. Not part of the walkthrough.
+# To try it: a cluster admin sets spec.components.ogx.managementState=Managed, then check the CRD with
+# `oc api-resources | grep -i -E 'llama|ogx'` and adapt group/kind below (VERIFY).
+apiVersion: llamastack.io/v1alpha1
+kind: LlamaStackDistribution
+metadata:
+  name: rag-stack
+  namespace: ${NS_DATA}
+spec:
+  replicas: 1
+  server:
+    distribution:
+      name: rh-dev
+    containerSpec:
+      name: llama-stack
+      port: 8321
+      env:
+        - {name: INFERENCE_MODEL, value: "${MODEL_NAME}"}
+        - {name: VLLM_URL, value: "${LLM_BASE_URL}"}
+        - {name: VLLM_TLS_VERIFY, value: "false"}
+        - {name: VLLM_API_TOKEN, value: "${LLM_API_KEY}"}
+        - name: POSTGRES_HOST
+          value: pgvector.${NS_DATA}.svc.cluster.local
+        - name: POSTGRES_USER
+          valueFrom: {secretKeyRef: {name: pgvector, key: POSTGRESQL_USER}}
+        - name: POSTGRES_PASSWORD
+          valueFrom: {secretKeyRef: {name: pgvector, key: POSTGRESQL_PASSWORD}}
+        - name: POSTGRES_DB
+          valueFrom: {secretKeyRef: {name: pgvector, key: POSTGRESQL_DATABASE}}
+      resources:
+        requests: {cpu: 500m, memory: 1Gi}
+        limits: {cpu: "2", memory: 4Gi}

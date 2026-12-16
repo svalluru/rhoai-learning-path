@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IncidentTriage",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "severity", "component", "symptom", "customer_impact", "suggested_action", "ticket_priority"],
+  "properties": {
+    "service": {"type": "string", "enum": ["payments-api", "checkout-web", "ledger-batch", "identity-sso", "search-api", "inventory-svc", "notifications"]},
+    "severity": {"type": "string", "enum": ["critical", "major", "minor"]},
+    "component": {"type": "string", "enum": ["database", "network", "storage", "compute", "application", "auth"]},
+    "symptom": {"type": "string", "maxLength": 120},
+    "customer_impact": {"type": "boolean"},
+    "suggested_action": {"type": "string", "enum": ["restart_service", "scale_out", "failover", "rollback_deploy", "investigate", "rotate_credentials"]},
+    "ticket_priority": {"type": "string", "enum": ["P1", "P2", "P3"]}
+  }
+}

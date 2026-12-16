@@ -1,0 +1,27 @@
+# Multimodal guardrails: text rails from UC29 plus an image-safety input rail.
+# The main model must accept image_url content parts. Default: llama-scout-17b on the remote MaaS
+# endpoint (image input verified on 2026-12-15); DEPLOY_VISION_MODEL=1 deploys Granite Vision on a GPU instead.
+models:
+  - type: main
+    engine: openai
+    # Read the key from this env var. Without it, the RHOAI NeMo image uses the sentinel
+    # 'runtime-provided' and expects X-Authorization on every request (401 from the LLM).
+    api_key_env_var: OPENAI_API_KEY
+    model: ${VISION_MODEL}
+    parameters:
+      base_url: ${LLM_BASE_URL}
+      temperature: 0.0
+      max_tokens: 512
+
+rails:
+  input:
+    flows:
+      - check image safety        # custom action in actions.py (vision-model judge)
+      - self check input
+  output:
+    flows:
+      - self check output
+
+# Send the original (multimodal) messages to the main model after the input rails; without this NeMo
+# flattens the user turn to text and the model answers "I do not see an image".
+passthrough: true

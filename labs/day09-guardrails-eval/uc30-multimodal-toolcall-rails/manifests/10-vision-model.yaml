@@ -1,0 +1,23 @@
+# OPTIONAL (DEPLOY_VISION_MODEL=1): a local vision-language model for the image-safety rail, if you
+# don't want images to leave the cluster. By default UC30 uses llama-scout-17b on the remote MaaS
+# endpoint (image input verified). Runtime vllm-cuda-runtime is created by run.sh from the cluster's
+# vllm-cuda-runtime-template; the modelcar tag exists on quay (checked). Needs 1 free L4 GPU.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: granite-vision
+  namespace: ${NS_MODELS}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda-runtime
+      storageUri: ${VISION_MODEL_URI}
+      args: ["--served-model-name=granite-vision", "--max-model-len=8192"]
+      resources:
+        requests: {nvidia.com/gpu: "1", cpu: "2", memory: 16Gi}
+        limits: {nvidia.com/gpu: "1", memory: 24Gi}
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}

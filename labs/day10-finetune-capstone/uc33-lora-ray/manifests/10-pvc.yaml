@@ -1,0 +1,20 @@
+# Shared output for Ray workers (adapter + HF cache). Use an RWX class (e.g. ocs-storagecluster-cephfs)
+# when RAY_NUM_WORKERS > 1; RWO is fine for a single worker.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lora-output
+  namespace: ${NS_TRAINING}
+spec:
+  accessModes: [${TRAINING_PVC_ACCESS_MODE}]
+  resources: {requests: {storage: 50Gi}}
+---
+# Adapter store next to the model server (adapters are copied here after training).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lora-adapters
+  namespace: ${NS_MODELS}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}

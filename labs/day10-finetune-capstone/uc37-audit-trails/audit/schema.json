@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rhoai-labs.example/schemas/agent-audit-event/1.0",
+  "title": "AgentAuditEvent",
+  "description": "One audited agent action. Answers the four Fullsend questions: what (what), why (why), data accessed (data_accessed), outcome (outcome).",
+  "type": "object",
+  "required": ["schema_version", "event_type", "event_id", "timestamp", "chain", "correlation", "actor", "what", "why", "data_accessed", "outcome"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_type": {"const": "agent.audit"},
+    "event_id": {"type": "string"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "chain": {
+      "type": "object", "required": ["id", "seq", "prev_hash", "hash"],
+      "properties": {"id": {"type": "string"}, "seq": {"type": "integer"},
+                     "prev_hash": {"type": "string"}, "hash": {"type": "string"}}
+    },
+    "correlation": {
+      "type": "object", "required": ["session_id"],
+      "properties": {"session_id": {"type": "string"}, "request_id": {"type": ["string", "null"]},
+                     "trace_id": {"type": ["string", "null"]}, "span_id": {"type": ["string", "null"]},
+                     "parent_event_id": {"type": ["string", "null"]}}
+    },
+    "actor": {
+      "type": "object", "required": ["agent"],
+      "properties": {"agent": {"type": "string"}, "service_account": {"type": ["string", "null"]},
+                     "on_behalf_of": {"type": ["string", "null"]}, "model": {"type": ["string", "null"]}}
+    },
+    "what": {
+      "type": "object", "required": ["action_type", "name"],
+      "properties": {
+        "action_type": {"enum": ["request", "llm_call", "tool_call", "retrieval", "guardrail_check", "policy_decision", "delegation", "response"]},
+        "name": {"type": "string"},
+        "input_summary": {"type": ["string", "null"]},
+        "parameters": {"type": "object"}
+      }
+    },
+    "why": {
+      "type": "object", "required": ["reason"],
+      "properties": {"reason": {"type": "string"}, "plan_step": {"type": ["string", "null"]},
+                     "policy_refs": {"type": "array", "items": {"type": "string"}}}
+    },
+    "data_accessed": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["resource", "classification", "access"],
+        "properties": {"resource": {"type": "string"}, "kind": {"type": "string"},
+                       "classification": {"enum": ["public", "internal", "confidential", "restricted"]},
+                       "record_count": {"type": ["integer", "null"]}, "access": {"enum": ["read", "write"]}}
+      }
+    },
+    "outcome": {
+      "type": "object", "required": ["status"],
+      "properties": {"status": {"enum": ["success", "denied", "blocked", "error"]},
+                     "summary": {"type": ["string", "null"]}, "error": {"type": ["string", "null"]},
+                     "latency_ms": {"type": ["number", "null"]},
+                     "side_effects": {"type": "array", "items": {"type": "string"}}}
+    }
+  }
+}

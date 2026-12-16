@@ -1,0 +1,20 @@
+# Route ${NS_MODELS} SLO alerts to a webhook (Slack/Teams/incident tooling). Needs
+# enableUserAlertmanagerConfig (admin/01). Set ALERT_WEBHOOK_URL before applying.
+apiVersion: monitoring.coreos.com/v1beta1
+kind: AlertmanagerConfig
+metadata:
+  name: inference-slo
+  namespace: ${NS_MODELS}
+spec:
+  route:
+    receiver: slo-webhook
+    groupBy: [alertname, model_name]
+    groupWait: 30s
+    repeatInterval: 4h
+    matchers:
+      - {name: severity, matchType: "=~", value: "warning|critical"}
+  receivers:
+    - name: slo-webhook
+      webhookConfigs:
+        - url: "${ALERT_WEBHOOK_URL}"
+          sendResolved: true

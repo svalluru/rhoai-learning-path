@@ -1,0 +1,45 @@
+# Gateway-level API control with Kuadrant / Red Hat Connectivity Link (the AI Gateway from Day 2).
+# Agents authenticate with their ServiceAccount token (audience ai-gateway); OPA decides which
+# agent may call which method + path. Same identities as policy/agent-policy.yaml.
+#
+# Targets the dedicated agents HTTPRoute (25-agents-httproute.yaml), not UC4's route, so UC4's
+# API-key policy keeps working (one AuthPolicy per target is effective). Authorino sees the request
+# path BEFORE the URLRewrite, so the grants include the route prefix ${AGENT_ROUTE_PREFIX}.
+apiVersion: kuadrant.io/v1
+kind: AuthPolicy
+metadata:
+  name: agent-api-access
+  namespace: "${NS_MODELS}"
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: "${AGENT_ROUTE}"
+  rules:
+    authentication:
+      agent-sa-token:
+        kubernetesTokenReview:
+          audiences: [ai-gateway]
+    authorization:
+      agent-api-policy:
+        opa:
+          rego: |
+            grants := {
+              "system:serviceaccount:${NS_AGENTS}:agent-supervisor": [{"method": "POST", "prefix": "${AGENT_ROUTE_PREFIX}/v1/chat/completions"}],
+              "system:serviceaccount:${NS_AGENTS}:agent-research": [{"method": "POST", "prefix": "${AGENT_ROUTE_PREFIX}/v1/chat/completions"},
+                                                                    {"method": "POST", "prefix": "${AGENT_ROUTE_PREFIX}/v1/embeddings"}],
+              "system:serviceaccount:${NS_AGENTS}:agent-summarizer": [{"method": "POST", "prefix": "${AGENT_ROUTE_PREFIX}/v1/chat/completions"}],
+              "system:serviceaccount:${NS_AGENTS}:agent-aiops": [{"method": "POST", "prefix": "${AGENT_ROUTE_PREFIX}/v1/chat/completions"}],
+              "system:serviceaccount:${NS_PROD}:policy-assistant": [{"method": "POST", "prefix": "${AGENT_ROUTE_PREFIX}/v1/"},
+                                                                    {"method": "GET", "prefix": "${AGENT_ROUTE_PREFIX}/v1/models"}]
+            }
+            user := input.auth.identity.user.username
+            allow {
+              g := grants[user][_]
+              g.method == input.context.request.http.method
+              startswith(input.context.request.http.path, g.prefix)
+            }
+    response:
+      unauthorized:
+        body:
+          value: '{"error": "agent not permitted to call this API"}'

@@ -1,0 +1,19 @@
+---
+# Prune unused images and vacuum journald on a node through `oc debug` (no SSH needed).
+- name: AIOps - Node disk cleanup
+  hosts: localhost
+  gather_facts: false
+  vars:
+    target_node: ""
+    journal_max: 500M
+  tasks:
+    - name: Prune unused container images and vacuum journal
+      ansible.builtin.command: >-
+        oc debug node/{{ target_node }} --quiet -- chroot /host
+        sh -c 'crictl rmi --prune; journalctl --vacuum-size={{ journal_max }}; df -h /var'
+      register: out
+      changed_when: true
+
+    - name: Report
+      ansible.builtin.debug:
+        var: out.stdout_lines

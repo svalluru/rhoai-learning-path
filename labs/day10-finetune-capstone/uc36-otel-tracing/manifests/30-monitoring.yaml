@@ -1,0 +1,32 @@
+# Scrape span-derived RED metrics (requires user-workload monitoring, Day 4 UC13).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: otel-spanmetrics
+  namespace: ${NS_PLATFORM}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+      app.kubernetes.io/component: opentelemetry-collector
+  endpoints:
+    - {port: spanmetrics, interval: 30s}
+---
+# Allow OTLP from any namespace (agents, models, prod app) to the collector.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-otlp-ingress
+  namespace: ${NS_PLATFORM}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/component: opentelemetry-collector}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {}}]
+      ports:
+        - {port: 4317, protocol: TCP}
+        - {port: 4318, protocol: TCP}
+    - from:
+        - namespaceSelector: {matchLabels: {network.openshift.io/policy-group: monitoring}}
+      ports: [{port: 8889, protocol: TCP}, {port: 8888, protocol: TCP}]

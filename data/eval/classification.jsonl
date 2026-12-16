@@ -1,0 +1,60 @@
+{"text": "I was charged a monthly maintenance fee even though my balance stayed above the minimum.", "label": "billing"}
+{"text": "Why is there a $35 overdraft fee on my statement? The deposit cleared the same day.", "label": "billing"}
+{"text": "My loan payment was taken twice this month, please refund one of them.", "label": "billing"}
+{"text": "Can you explain the foreign transaction fee on my last statement?", "label": "billing"}
+{"text": "The interest rate on my savings account changed without notice, what happened?", "label": "billing"}
+{"text": "I need a copy of my annual fee breakdown for tax purposes.", "label": "billing"}
+{"text": "My statement shows a late fee but I paid before the due date.", "label": "billing"}
+{"text": "How do I dispute a wire transfer fee that I was told would be waived?", "label": "billing"}
+{"text": "I was billed for a premium account I never upgraded to.", "label": "billing"}
+{"text": "Please reverse the returned-payment charge, it was the bank's error.", "label": "billing"}
+{"text": "When will the refund for the duplicate ATM fee be credited?", "label": "billing"}
+{"text": "My mortgage escrow amount went up by $200, can someone explain why?", "label": "billing"}
+{"text": "The mobile app crashes every time I open the transfers screen on Android 15.", "label": "technical"}
+{"text": "I can't download my statements as PDF, the button does nothing.", "label": "technical"}
+{"text": "Online banking shows an error 503 when I try to pay a bill.", "label": "technical"}
+{"text": "Push notifications for deposits stopped working after the last update.", "label": "technical"}
+{"text": "The website keeps logging me out after 30 seconds.", "label": "technical"}
+{"text": "Mobile check deposit fails with 'image unreadable' even with good lighting.", "label": "technical"}
+{"text": "The budgeting dashboard shows the wrong currency symbol.", "label": "technical"}
+{"text": "Exporting transactions to CSV gives an empty file.", "label": "technical"}
+{"text": "Face ID login option disappeared from the iPhone app.", "label": "technical"}
+{"text": "The app is extremely slow loading my account list, it takes over a minute.", "label": "technical"}
+{"text": "Scheduled transfers page shows a blank white screen in Firefox.", "label": "technical"}
+{"text": "Two-factor codes arrive by SMS but the app says they are expired immediately.", "label": "technical"}
+{"text": "I forgot my username and the recovery email goes to an address I no longer have.", "label": "account_access"}
+{"text": "My account is locked after too many password attempts, how do I unlock it?", "label": "account_access"}
+{"text": "I changed my phone number and now I can't receive the verification code.", "label": "account_access"}
+{"text": "How do I add my spouse as a joint owner on my checking account?", "label": "account_access"}
+{"text": "I need to reset my online banking password but the link expired.", "label": "account_access"}
+{"text": "My security questions aren't accepted even though I'm sure of the answers.", "label": "account_access"}
+{"text": "I'm the executor of my father's estate, how do I get access to his accounts?", "label": "account_access"}
+{"text": "Can I set up a second login for my accountant with view-only access?", "label": "account_access"}
+{"text": "I moved abroad and the login is blocked from my new country.", "label": "account_access"}
+{"text": "I lost my hardware security key, how can I sign in?", "label": "account_access"}
+{"text": "My business account administrator left the company, how do we transfer admin rights?", "label": "account_access"}
+{"text": "The system says my profile is suspended pending verification.", "label": "account_access"}
+{"text": "There are three transactions in another country I didn't make, please block my card.", "label": "fraud"}
+{"text": "I got a call from someone claiming to be the bank asking for my PIN.", "label": "fraud"}
+{"text": "Someone opened a credit line in my name, I think my identity was stolen.", "label": "fraud"}
+{"text": "I clicked a link in a text message about my account and entered my password.", "label": "fraud"}
+{"text": "A merchant charged me $1,200 that I never authorized.", "label": "fraud"}
+{"text": "My elderly mother sent money to someone who said they were from tax authorities.", "label": "fraud"}
+{"text": "I see a new payee added to my account that I didn't create.", "label": "fraud"}
+{"text": "An email asked me to confirm my account details or it would be closed. Is it real?", "label": "fraud"}
+{"text": "Several small $1 charges appeared on my card from an unknown website.", "label": "fraud"}
+{"text": "My debit card was skimmed at a gas station, there are ATM withdrawals I didn't make.", "label": "fraud"}
+{"text": "Someone changed the mailing address on my account without my permission.", "label": "fraud"}
+{"text": "I received a check that bounced after I sent part of the money back to the sender.", "label": "fraud"}
+{"text": "My new credit card hasn't arrived after two weeks.", "label": "card_services"}
+{"text": "How do I increase my credit card limit?", "label": "card_services"}
+{"text": "I want to set a travel notice for my trip to Japan next month.", "label": "card_services"}
+{"text": "Can I get a replacement card because the chip is worn out?", "label": "card_services"}
+{"text": "How do I activate my new debit card?", "label": "card_services"}
+{"text": "I want to change my card PIN.", "label": "card_services"}
+{"text": "Can I convert my credit card purchase into monthly installments?", "label": "card_services"}
+{"text": "How do I add my card to Apple Pay?", "label": "card_services"}
+{"text": "I'd like to cancel my secondary card held by my son.", "label": "card_services"}
+{"text": "What rewards points do I earn on grocery purchases with my card?", "label": "card_services"}
+{"text": "My card was declined at a store but I have plenty of available credit.", "label": "card_services"}
+{"text": "Can I get a metal card instead of the plastic one?", "label": "card_services"}

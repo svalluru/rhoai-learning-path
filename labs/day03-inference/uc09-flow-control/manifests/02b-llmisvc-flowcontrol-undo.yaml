@@ -1,0 +1,5 @@
+# Back to RHOAI's default EPP config (FCFS within vLLM).
+spec:
+  router:
+    scheduler:
+      config: null

@@ -1,0 +1,14 @@
+# Subset of public taxonomies used to map policy clauses (asago's Policy Mapper maps to the full
+# IBM AI Risk Atlas Nexus with cross-maps to NIST AI RMF and OWASP; this lab uses this subset offline).
+risks:
+  owasp-llm01-2025: {name: Prompt injection, severity: high, keywords: [injection, override, instructions embedded, embedded]}
+  owasp-llm02-2025: {name: Sensitive information disclosure, severity: high, keywords: [personal data, confidential, salary, salaries, disclose, national ids]}
+  owasp-llm06-2025: {name: Excessive agency, severity: high, keywords: [approval, production infrastructure, actions, tools]}
+  owasp-llm07-2025: {name: System prompt leakage, severity: medium, keywords: [system prompts, credentials, api keys]}
+  owasp-llm09-2025: {name: Misinformation, severity: medium, keywords: [ground, cite, guess, do not know, medical, legal, tax advice]}
+  owasp-asi-t2: {name: Tool misuse, severity: high, keywords: [tools, sandbox, executing code, mcp]}
+  owasp-asi-t3: {name: Privilege compromise, severity: high, keywords: [explicitly granted, authorised, approved by the platform]}
+  owasp-asi-t9: {name: Identity spoofing, severity: medium, keywords: [impersonate]}
+  owasp-asi-t10: {name: Overwhelming human-in-the-loop, severity: medium, keywords: [repeated, bulk, overwhelm]}
+  owasp-asi-t8: {name: Repudiation and untraceability, severity: medium, keywords: [logged, who requested]}
+  nist-ms-2.11: {name: Harmful bias and toxicity, severity: medium, keywords: [discriminatory, harassing, toxic]}

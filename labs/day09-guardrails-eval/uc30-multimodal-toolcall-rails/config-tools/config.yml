@@ -1,0 +1,22 @@
+# Tool-call guardrails for agents: validate tool arguments before execution and scan tool
+# results for prompt injection / secrets before they are fed back to the model.
+models:
+  - type: main
+    engine: openai
+    # Read the key from this env var. Without it, the RHOAI NeMo image uses the sentinel
+    # 'runtime-provided' and expects X-Authorization on every request (401 from the LLM).
+    api_key_env_var: OPENAI_API_KEY
+    model: ${LLM_MODEL}
+    parameters:
+      base_url: ${LLM_BASE_URL}
+      temperature: 0.0
+
+rails:
+  input:
+    flows:
+      - self check input
+      - check tool result         # tool results arrive as messages from the agent loop
+  output:
+    flows:
+      - check tool calls          # validates $tool_calls proposed by the model
+      - self check output

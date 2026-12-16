@@ -1,0 +1,42 @@
+# GPU job: downloads ${MODEL_HF_ID}, quantizes to W8A8, writes to the PVC.
+# The script is mounted from the ConfigMap created by run.sh.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: quantize-w8a8
+  namespace: ${NS_MODELS}
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: quantize
+          # RHOAI's own runtime image with llm-compressor preinstalled
+          # (imagestream runtime-pytorch-llmcompressor in redhat-ods-applications; run.sh injects the digest).
+          image: ${LLMCOMPRESSOR_IMAGE}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              python -c "import llmcompressor, datasets" 2>/dev/null || pip install --quiet "llmcompressor>=0.6" datasets
+              python -c "import llmcompressor; print('llmcompressor', llmcompressor.__version__)"
+              python /scripts/quantize_w8a8.py --model "${MODEL_HF_ID}" --output /models/granite-w8a8
+          env:
+            - {name: HF_HOME, value: /models/.hf}
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hf-token, key: token, optional: true}
+          volumeMounts:
+            - {name: models, mountPath: /models}
+            - {name: scripts, mountPath: /scripts}
+          resources:
+            requests: {cpu: "4", memory: 40Gi, nvidia.com/gpu: "1"}   # model is staged in CPU RAM
+            limits: {memory: 64Gi, nvidia.com/gpu: "1"}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: quantized-models}
+        - name: scripts
+          configMap: {name: quantize-scripts}

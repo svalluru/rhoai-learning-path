@@ -1,0 +1,51 @@
+# Cluster-admin required. restricted-v2 only allows the runtime/default seccomp profile, so we clone
+# it and additionally allow the SPO-managed localhost profile. Everything else stays as strict as
+# restricted-v2, plus a read-only root filesystem is mandatory.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: agent-sandbox
+  annotations:
+    kubernetes.io/description: restricted-v2 + read-only rootfs + hardened localhost seccomp for AI agents
+allowHostDirVolumePlugin: false
+allowHostIPC: false
+allowHostNetwork: false
+allowHostPID: false
+allowHostPorts: false
+allowPrivilegeEscalation: false
+allowPrivilegedContainer: false
+allowedCapabilities: []
+defaultAddCapabilities: []
+requiredDropCapabilities: [ALL]
+readOnlyRootFilesystem: true
+fsGroup: {type: MustRunAs}
+runAsUser: {type: MustRunAsRange}
+seLinuxContext: {type: MustRunAs}
+supplementalGroups: {type: RunAsAny}
+seccompProfiles:
+  - localhost/operator/agent-hardened.json   # = SeccompProfile .status.localhostProfile (SPO 1.0)
+  - runtime/default
+volumes: [configMap, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected, secret]
+priority: null
+users: []
+groups: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: use-agent-sandbox-scc
+  namespace: ${NS_SANDBOX}
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [agent-sandbox]
+    verbs: [use]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agent-sandbox-scc
+  namespace: ${NS_SANDBOX}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: use-agent-sandbox-scc}
+subjects:
+  - {kind: ServiceAccount, name: agent-sandbox, namespace: "${NS_SANDBOX}"}

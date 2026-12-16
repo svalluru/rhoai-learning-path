@@ -1,0 +1,34 @@
+# Efficiency pillar: GuideLLM load test (also available as the EvalHub "guidellm" provider).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${job_name}
+  namespace: ${namespace}
+  labels:
+    rhoai-labs/eval-suite: five-pillars
+    rhoai-labs/model: ${model_label}
+    rhoai-labs/pillar: efficiency
+    rhoai-labs/run: "${run_id}"
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: guidellm
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          env: [{name: HOME, value: /tmp}]
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              pip install -q "guidellm>=0.3"
+              # VERIFY: guidellm CLI flags for your version (`guidellm benchmark --help`)
+              guidellm benchmark --target "${base_url_root}" --model "${model_name}" \
+                --processor "${tokenizer}" --rate-type ${profile} --max-seconds ${max_seconds} \
+                --data "${data}" --output-path /tmp/guidellm.json
+              echo "=====GUIDELLM-BEGIN====="; cat /tmp/guidellm.json; echo; echo "=====GUIDELLM-END====="
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "4", memory: 4Gi}

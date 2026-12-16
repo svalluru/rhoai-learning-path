@@ -1,0 +1,10 @@
+# Merge patch for the UC7 LLMInferenceService: point the scheduler (EPP) at the flow-control config.
+#   oc patch llminferenceservice ${LLMD_NAME} -n ${NS_MODELS} --type merge --patch-file <rendered>
+# spec.router.scheduler.config.ref is a ConfigMap key reference {name, key} in serving.kserve.io/v1alpha2.
+spec:
+  router:
+    scheduler:
+      config:
+        ref:
+          name: ${LLMD_NAME}-epp-config
+          key: config.yaml

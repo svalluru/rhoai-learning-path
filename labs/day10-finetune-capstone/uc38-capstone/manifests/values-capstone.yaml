@@ -1,0 +1,40 @@
+# Helm overrides layered on prod-app values.yaml + values-prod.yaml for the capstone.
+# run.sh renders this into rendered/values-capstone.yaml. Each line names the plan step it wires.
+config:
+  # (1) AI Gateway (UC4/UC5) in front of the local vLLM model; from UC4 results/gateway.env.
+  #     Falls back to the remote MaaS endpoint if UC4's gateway isn't set up (run.sh says so).
+  llmBaseUrl: ${CAPSTONE_LLM_BASE_URL}
+  llmModel: ${CAPSTONE_LLM_MODEL}
+  llmExtraHeaders:
+    x-gateway-inference-objective: interactive      # (5) UC9 high-priority band (used when routed via llm-d)
+  # (2)(7) NeMo Guardrails (UC29) on input and output, plus the built-in rails.
+  guardrailsMode: ${CAPSTONE_GUARDRAILS_MODE}
+  # The app's own rails config (guardrails/config.yml): main model = the AI Gateway -> local Granite.
+  guardrailsConfigId: policy-assistant
+  guardrailsFactCheck: false   # policy-assistant uses passthrough (keeps answers under the proxy's ~30 s)
+  # (3) Supervisor agent (UC22) for multi-step questions.
+  agentUrl: http://agent-supervisor.${NS_AGENTS}.svc.cluster.local:8080
+  # (4) pgvector retrieval with UC15's CPU embedding model and UC16's AutoRAG parameters.
+  retriever: pgvector
+  embedBaseUrl: ${EMBED_BASE_URL}
+  embedModel: ${EMBED_MODEL_NAME}
+  topK: ${CAPSTONE_TOP_K}
+  chunkSize: ${CAPSTONE_CHUNK_SIZE}
+  chunkOverlap: ${CAPSTONE_CHUNK_OVERLAP}
+  # (6)(8) Traces to the UC36 collector -> Tempo. Empty when Tempo/OTel aren't installed.
+  otelEndpoint: "${CAPSTONE_OTEL_ENDPOINT}"
+  # NeMo rails add ~4 sequential Granite calls per answer: allow for it (measured ~16 s unloaded,
+  # 60-90 s under concurrent load, which exceeded the default 90 s Route timeout).
+  llmTimeoutSeconds: 150
+  llmMaxTokens: 150           # see guardrails/config.yml: keeps generation well under the ~30 s proxy limit
+  llmMaxRetries: 1            # a retry after a proxy timeout costs another ~30 s
+existingSecret: policy-assistant-secrets
+route:
+  timeoutSeconds: 180
+replicaCount: 2
+autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 6}
+postgres:
+  enabled: true          # in-cluster pgvector for the lab; ingest Job runs as a post-install hook
+networkPolicy:
+  allowExternalHttps: true   # gateway Route hostname and/or remote MaaS
+  egressNamespaces: [${NS_MODELS}, ${NS_PLATFORM}, ${NS_GUARDRAILS}, ${NS_DATA}, ${NS_AGENTS}]

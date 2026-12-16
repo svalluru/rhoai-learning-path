@@ -1,0 +1,35 @@
+# llm-d deployment: N vLLM replicas behind the Endpoint Picker (EPP), which routes each request to the
+# replica with the best prefix-cache hit / lowest queue / KV-cache pressure.
+# serving.kserve.io/v1alpha2 is the storage version on RHOAI 3.5.6 (v1alpha1 still served). The base
+# template (LLMInferenceServiceConfig v3-5-6-kserve-config-llm-template) runs `vllm serve` on port 8000,
+# names the container "main" and appends $VLLM_ADDITIONAL_ARGS; the route serves /<ns>/<name>/v1/...
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: ${LLMD_NAME}
+  namespace: ${NS_MODELS}
+  annotations:
+    security.opendatahub.io/enable-auth: "false"
+spec:
+  model:
+    uri: ${LLMD_MODEL_URI}
+    name: ${LLMD_SERVED_NAME}
+  replicas: ${LLMD_REPLICAS}
+  router:
+    gateway:
+      refs:
+        - name: openshift-ai-inference
+          namespace: openshift-ingress
+    route: {}
+    scheduler: {}
+  template:
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+    containers:
+      - name: main
+        env:
+          - name: VLLM_ADDITIONAL_ARGS
+            value: "--max-model-len=8192 --max-num-seqs=128 --enable-prefix-caching --gpu-memory-utilization=${LLMD_GPU_UTIL}"
+        resources:
+          requests: {cpu: "2", memory: 12Gi, nvidia.com/gpu: "1"}
+          limits: {cpu: "8", memory: 24Gi, nvidia.com/gpu: "1"}

@@ -1,0 +1,383 @@
+{
+ "entities": [
+  {
+   "id": "HGH",
+   "type": "Company",
+   "name": "Halcyon Group Holdings plc"
+  },
+  {
+   "id": "HBANK",
+   "type": "Company",
+   "name": "Halcyon Bank Ltd"
+  },
+  {
+   "id": "HINS",
+   "type": "Company",
+   "name": "Halcyon Insurance Ltd"
+  },
+  {
+   "id": "HAM",
+   "type": "Company",
+   "name": "Halcyon Asset Management Ltd"
+  },
+  {
+   "id": "LUMEN",
+   "type": "Company",
+   "name": "Lumen Payments Ltd"
+  },
+  {
+   "id": "NORTHGATE",
+   "type": "Company",
+   "name": "Northgate Leasing Ltd"
+  },
+  {
+   "id": "RIDGEWAY",
+   "type": "Company",
+   "name": "Ridgeway Partners LLP"
+  },
+  {
+   "id": "CORVID",
+   "type": "Company",
+   "name": "Corvid Data Systems Ltd"
+  },
+  {
+   "id": "REYESPROP",
+   "type": "Company",
+   "name": "Reyes Property Group Ltd"
+  },
+  {
+   "id": "BRIGHTWATER",
+   "type": "Company",
+   "name": "Brightwater & Co LLP"
+  },
+  {
+   "id": "KESSLER",
+   "type": "Company",
+   "name": "Kessler Audit Partners"
+  },
+  {
+   "id": "VARGA",
+   "type": "Person",
+   "name": "Helena Varga"
+  },
+  {
+   "id": "OKAFOR",
+   "type": "Person",
+   "name": "Miriam Okafor"
+  },
+  {
+   "id": "DREYES",
+   "type": "Person",
+   "name": "Daniel Reyes"
+  },
+  {
+   "id": "MREYES",
+   "type": "Person",
+   "name": "Marco Reyes"
+  },
+  {
+   "id": "LINDQVIST",
+   "type": "Person",
+   "name": "Tomas Lindqvist"
+  },
+  {
+   "id": "RAMAN",
+   "type": "Person",
+   "name": "Priya Raman"
+  },
+  {
+   "id": "ACHTERBERG",
+   "type": "Person",
+   "name": "Owen Achterberg"
+  },
+  {
+   "id": "MEHTA",
+   "type": "Person",
+   "name": "Arjun Mehta"
+  },
+  {
+   "id": "MOREAU",
+   "type": "Person",
+   "name": "Leah Moreau"
+  },
+  {
+   "id": "WATANABE",
+   "type": "Person",
+   "name": "Kenji Watanabe"
+  },
+  {
+   "id": "BRANDT",
+   "type": "Person",
+   "name": "Sofia Brandt"
+  },
+  {
+   "id": "DUARTE",
+   "type": "Person",
+   "name": "Rafael Duarte"
+  },
+  {
+   "id": "HOLLOWAY",
+   "type": "Person",
+   "name": "Grace Holloway"
+  }
+ ],
+ "relations": [
+  {
+   "source": "HGH",
+   "relation": "OWNS",
+   "target": "HBANK",
+   "doc": "01-annual-report-group-structure.md",
+   "pct": 100
+  },
+  {
+   "source": "HGH",
+   "relation": "OWNS",
+   "target": "HINS",
+   "doc": "01-annual-report-group-structure.md",
+   "pct": 100
+  },
+  {
+   "source": "HGH",
+   "relation": "OWNS",
+   "target": "HAM",
+   "doc": "01-annual-report-group-structure.md",
+   "pct": 85
+  },
+  {
+   "source": "RIDGEWAY",
+   "relation": "OWNS",
+   "target": "HAM",
+   "doc": "01-annual-report-group-structure.md",
+   "pct": 15
+  },
+  {
+   "source": "HBANK",
+   "relation": "OWNS",
+   "target": "LUMEN",
+   "doc": "01-annual-report-group-structure.md",
+   "pct": 60
+  },
+  {
+   "source": "HBANK",
+   "relation": "OWNS",
+   "target": "NORTHGATE",
+   "doc": "01-annual-report-group-structure.md",
+   "pct": 40
+  },
+  {
+   "source": "BRANDT",
+   "relation": "OWNS",
+   "target": "LUMEN",
+   "doc": "04-lumen-payments-filing.md",
+   "pct": 25
+  },
+  {
+   "source": "DUARTE",
+   "relation": "OWNS",
+   "target": "LUMEN",
+   "doc": "04-lumen-payments-filing.md",
+   "pct": 15
+  },
+  {
+   "source": "MREYES",
+   "relation": "OWNS",
+   "target": "REYESPROP",
+   "doc": "02-governance-report.md",
+   "pct": 100
+  },
+  {
+   "source": "BRIGHTWATER",
+   "relation": "AUDITS",
+   "target": "HGH",
+   "doc": "01-annual-report-group-structure.md"
+  },
+  {
+   "source": "KESSLER",
+   "relation": "AUDITS",
+   "target": "LUMEN",
+   "doc": "01-annual-report-group-structure.md"
+  },
+  {
+   "source": "VARGA",
+   "relation": "DIRECTOR_OF",
+   "target": "HGH",
+   "doc": "02-governance-report.md",
+   "role": "Independent Non-Executive Chair"
+  },
+  {
+   "source": "OKAFOR",
+   "relation": "DIRECTOR_OF",
+   "target": "HGH",
+   "doc": "02-governance-report.md",
+   "role": "Group CEO"
+  },
+  {
+   "source": "OKAFOR",
+   "relation": "DIRECTOR_OF",
+   "target": "HBANK",
+   "doc": "02-governance-report.md",
+   "role": "Chair"
+  },
+  {
+   "source": "DREYES",
+   "relation": "DIRECTOR_OF",
+   "target": "HGH",
+   "doc": "02-governance-report.md",
+   "role": "Group CFO"
+  },
+  {
+   "source": "DREYES",
+   "relation": "DIRECTOR_OF",
+   "target": "HINS",
+   "doc": "02-governance-report.md",
+   "role": "Director"
+  },
+  {
+   "source": "LINDQVIST",
+   "relation": "DIRECTOR_OF",
+   "target": "HGH",
+   "doc": "02-governance-report.md",
+   "role": "Non-Executive Director"
+  },
+  {
+   "source": "LINDQVIST",
+   "relation": "PARTNER_OF",
+   "target": "RIDGEWAY",
+   "doc": "02-governance-report.md",
+   "role": "Managing Partner"
+  },
+  {
+   "source": "RAMAN",
+   "relation": "DIRECTOR_OF",
+   "target": "HGH",
+   "doc": "02-governance-report.md",
+   "role": "Independent NED, Audit Committee Chair"
+  },
+  {
+   "source": "RAMAN",
+   "relation": "DIRECTOR_OF",
+   "target": "CORVID",
+   "doc": "02-governance-report.md",
+   "role": "Chair"
+  },
+  {
+   "source": "ACHTERBERG",
+   "relation": "DIRECTOR_OF",
+   "target": "HGH",
+   "doc": "02-governance-report.md",
+   "role": "Independent NED, Risk Committee Chair"
+  },
+  {
+   "source": "MEHTA",
+   "relation": "OFFICER_OF",
+   "target": "HBANK",
+   "doc": "02-governance-report.md",
+   "role": "CEO"
+  },
+  {
+   "source": "MEHTA",
+   "relation": "DIRECTOR_OF",
+   "target": "LUMEN",
+   "doc": "04-lumen-payments-filing.md",
+   "role": "Non-executive director"
+  },
+  {
+   "source": "MOREAU",
+   "relation": "OFFICER_OF",
+   "target": "HINS",
+   "doc": "02-governance-report.md",
+   "role": "CEO"
+  },
+  {
+   "source": "WATANABE",
+   "relation": "OFFICER_OF",
+   "target": "HAM",
+   "doc": "02-governance-report.md",
+   "role": "CEO"
+  },
+  {
+   "source": "BRANDT",
+   "relation": "OFFICER_OF",
+   "target": "LUMEN",
+   "doc": "02-governance-report.md",
+   "role": "CEO"
+  },
+  {
+   "source": "DUARTE",
+   "relation": "OFFICER_OF",
+   "target": "LUMEN",
+   "doc": "04-lumen-payments-filing.md",
+   "role": "CTO"
+  },
+  {
+   "source": "HOLLOWAY",
+   "relation": "DIRECTOR_OF",
+   "target": "LUMEN",
+   "doc": "04-lumen-payments-filing.md",
+   "role": "Independent non-executive director"
+  },
+  {
+   "source": "DREYES",
+   "relation": "FAMILY_OF",
+   "target": "MREYES",
+   "doc": "02-governance-report.md",
+   "role": "brother"
+  },
+  {
+   "source": "HBANK",
+   "relation": "PAYS",
+   "target": "REYESPROP",
+   "doc": "03-related-party-transactions.md",
+   "amount_usd_m": 4.2,
+   "purpose": "rent for operations centre at 40 Harbour Road"
+  },
+  {
+   "source": "HBANK",
+   "relation": "PAYS",
+   "target": "CORVID",
+   "doc": "03-related-party-transactions.md",
+   "amount_usd_m": 2.3,
+   "purpose": "core banking software (USD 11.5m 5-year agreement)"
+  },
+  {
+   "source": "HAM",
+   "relation": "PAYS",
+   "target": "RIDGEWAY",
+   "doc": "03-related-party-transactions.md",
+   "amount_usd_m": 1.8,
+   "purpose": "advisory fees"
+  },
+  {
+   "source": "HAM",
+   "relation": "PAYS",
+   "target": "RIDGEWAY",
+   "doc": "03-related-party-transactions.md",
+   "amount_usd_m": 3.0,
+   "purpose": "dividend on 15% holding"
+  },
+  {
+   "source": "HBANK",
+   "relation": "LENDS_TO",
+   "target": "NORTHGATE",
+   "doc": "03-related-party-transactions.md",
+   "amount_usd_m": 25,
+   "drawn_usd_m": 17
+  },
+  {
+   "source": "HINS",
+   "relation": "PAYS",
+   "target": "LUMEN",
+   "doc": "03-related-party-transactions.md",
+   "amount_usd_m": 6.4,
+   "purpose": "card and claims payment processing"
+  },
+  {
+   "source": "LUMEN",
+   "relation": "PAYS",
+   "target": "CORVID",
+   "doc": "04-lumen-payments-filing.md",
+   "amount_usd_m": 2.1,
+   "purpose": "payment switch infrastructure (3-year contract)"
+  }
+ ]
+}

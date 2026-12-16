@@ -1,0 +1,27 @@
+# A dedicated route for agents on the Day 2 AI Gateway: same backend (the UC4 vLLM predictor), its own
+# path prefix and its own AuthPolicy (30-authpolicy.yaml). Keeping it separate from UC4's route
+# `${MODEL_NAME}` leaves UC4's API-key AuthPolicy and rate limits untouched - Kuadrant enforces one
+# AuthPolicy per target, so a second policy on UC4's route would conflict with it.
+#   https://ai-gateway.${APPS_DOMAIN}${AGENT_ROUTE_PREFIX}/v1/...  ->  predictor /v1/...
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${AGENT_ROUTE}
+  namespace: ${NS_MODELS}
+spec:
+  hostnames: ["ai-gateway.${APPS_DOMAIN}"]
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: ${AI_GATEWAY_NAME}
+      namespace: ${AI_GATEWAY_NAMESPACE}
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: "${AGENT_ROUTE_PREFIX}/"}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+      backendRefs:
+        - {group: "", kind: Service, name: "${MODEL_NAME}-predictor", port: 80}
+      timeouts: {request: 300s}

@@ -1,0 +1,28 @@
+# Model fine-tuned with FastMTP heads (a shared multi-token-prediction head reused for several draft steps).
+# Applied only when FASTMTP_MODEL_URI is set (produce it by following the FastMTP article's training recipe).
+# VERIFY: the speculative "method" value vLLM uses for FastMTP checkpoints ("mtp" for native MTP layers) and
+# whether the architecture of your FastMTP checkpoint is supported by the vLLM in ${VLLM_IMAGE}.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ${MODEL_NAME}-fastmtp
+  namespace: ${NS_MODELS}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda
+      storageUri: ${FASTMTP_MODEL_URI}
+      args:
+        - --max-model-len=4096
+        - --gpu-memory-utilization=0.92
+        - '--speculative-config={"method": "mtp", "num_speculative_tokens": ${SPEC_TOKENS}}'
+      resources:
+        requests: {cpu: "4", memory: 24Gi, nvidia.com/gpu: "1"}
+        limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}

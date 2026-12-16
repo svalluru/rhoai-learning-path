@@ -1,0 +1,15 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "GPUXidErrors",
+    "severity": "critical",
+    "node": "gpu-worker-1",
+    "gpu": "0",
+    "xid": "79"
+  },
+  "annotations": {
+    "summary": "GPU 0 on gpu-worker-1 reported Xid 79 (GPU has fallen off the bus)",
+    "description": "DCGM exporter reports XID 79. Inference pods on this node are failing health checks."
+  },
+  "startsAt": "2026-12-15T10:30:00Z"
+}

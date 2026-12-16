@@ -1,0 +1,45 @@
+# Single-GPU training Job. For multi-GPU / multi-node, wrap the same container in a Kubeflow Trainer
+# TrainJob (see Day 10) - the speculator article runs it that way on OpenShift AI.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: train-speculator
+  namespace: ${NS_MODELS}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: train
+          # The cluster's vLLM image (vllm + torch + CUDA already inside; run.sh injects the digest from
+          # vllm-cuda-runtime-template). The script only pip-installs `speculators`.
+          image: ${VLLM_IMAGE}
+          command: ["/bin/bash", "/scripts/train_speculator.sh"]
+          workingDir: /work
+          env:
+            - {name: TARGET_MODEL, value: "${MODEL_HF_ID}"}
+            - {name: OUTPUT_DIR, value: /work/speculator}
+            - {name: NUM_SAMPLES, value: "${SPEC_NUM_SAMPLES}"}
+            - {name: HF_HOME, value: /work/.hf}
+            - {name: HOME, value: /work}
+            - {name: MAX_SEQ_LEN, value: "1024"}
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hf-token, key: token, optional: true}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts}
+            - {name: shm, mountPath: /dev/shm}
+          resources:
+            requests: {cpu: "4", memory: 48Gi, nvidia.com/gpu: "1"}
+            limits: {memory: 80Gi, nvidia.com/gpu: "1"}
+      volumes:
+        - name: work
+          persistentVolumeClaim: {claimName: speculators}
+        - name: scripts
+          configMap: {name: speculator-scripts}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 16Gi}

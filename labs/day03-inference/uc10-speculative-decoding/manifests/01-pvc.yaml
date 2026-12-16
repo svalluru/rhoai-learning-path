@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: speculators
+  namespace: ${NS_MODELS}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Gi   # hidden states: ~12 MB/sample for an 8B target at 1024 tokens; 2000 samples ~25 GB + model cache

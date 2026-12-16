@@ -1,0 +1,24 @@
+# Cluster-wide autoscaler. Only one ClusterAutoscaler named "default" is allowed.
+apiVersion: autoscaling.openshift.io/v1
+kind: ClusterAutoscaler
+metadata:
+  name: default
+spec:
+  podPriorityThreshold: -10
+  resourceLimits:
+    maxNodesTotal: ${MAX_NODES_TOTAL}
+    gpus:
+      # "type" must match the cluster-api/accelerator label on the GPU MachineSet template.
+      - type: ${GPU_ACCELERATOR_LABEL}
+        min: 0
+        max: ${GPU_MAX}
+  logVerbosity: 4
+  scaleDown:
+    enabled: true
+    delayAfterAdd: 10m
+    delayAfterDelete: 5m
+    delayAfterFailure: 30s
+    unneededTime: 5m
+    utilizationThreshold: "0.4"
+  balanceSimilarNodeGroups: true
+  ignoreDaemonsetsUtilization: true

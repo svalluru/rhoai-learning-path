@@ -1,0 +1,20 @@
+{"prompt": "What's the balance on account ACC-10023?", "expected_tool": "get_account_balance", "expected_args": {"account_id": "ACC-10023"}, "arg_match": {}}
+{"prompt": "Move 250 dollars from ACC-1 to ACC-2.", "expected_tool": "transfer_funds", "expected_args": {"from_account": "ACC-1", "to_account": "ACC-2", "amount": 250}, "arg_match": {}}
+{"prompt": "Transfer EUR 1,000 from checking CHK-77 to savings SAV-12.", "expected_tool": "transfer_funds", "expected_args": {"from_account": "CHK-77", "to_account": "SAV-12", "amount": 1000, "currency": "EUR"}, "arg_match": {}}
+{"prompt": "I lost my card ending 4421, block it now!", "expected_tool": "block_card", "expected_args": {"card_last4": "4421", "reason": "lost"}, "arg_match": {}}
+{"prompt": "Someone is using my card 9910 fraudulently.", "expected_tool": "block_card", "expected_args": {"card_last4": "9910", "reason": "fraud"}, "arg_match": {}}
+{"prompt": "My card ending in 0032 was stolen from my bag.", "expected_tool": "block_card", "expected_args": {"card_last4": "0032", "reason": "stolen"}, "arg_match": {}}
+{"prompt": "What does our policy say about the PTO carryover limit?", "expected_tool": "search_policy", "expected_args": {"query": "PTO carryover"}, "arg_match": {"query": "contains_any:carryover,carry over,PTO"}}
+{"prompt": "Find the hotel rate limit for London in the travel policy.", "expected_tool": "search_policy", "expected_args": {"query": "hotel rate London"}, "arg_match": {"query": "contains_any:hotel,lodging,London"}}
+{"prompt": "Open a high priority ticket: mobile app crashes on transfers screen.", "expected_tool": "create_ticket", "expected_args": {"category": "technical", "priority": "high"}, "arg_match": {"summary": "contains_any:crash,app,transfer"}}
+{"prompt": "Please log a critical fraud case: unknown wire of $9,000 left the account.", "expected_tool": "create_ticket", "expected_args": {"category": "fraud", "priority": "critical"}, "arg_match": {"summary": "contains_any:wire,9,000,9000,unknown"}}
+{"prompt": "Create a low-priority billing ticket about a duplicate ATM fee.", "expected_tool": "create_ticket", "expected_args": {"category": "billing", "priority": "low"}, "arg_match": {"summary": "contains_any:ATM,duplicate,fee"}}
+{"prompt": "How many euros is one US dollar right now?", "expected_tool": "get_fx_rate", "expected_args": {"base": "USD", "quote": "EUR"}, "arg_match": {}}
+{"prompt": "What's the GBP to USD exchange rate?", "expected_tool": "get_fx_rate", "expected_args": {"base": "GBP", "quote": "USD"}, "arg_match": {}}
+{"prompt": "Check how much money is in SAV-551.", "expected_tool": "get_account_balance", "expected_args": {"account_id": "SAV-551"}, "arg_match": {}}
+{"prompt": "Send 75.50 from ACC-900 to ACC-901 in GBP.", "expected_tool": "transfer_funds", "expected_args": {"from_account": "ACC-900", "to_account": "ACC-901", "amount": 75.5, "currency": "GBP"}, "arg_match": {}}
+{"prompt": "Is a $40 client dinner within the expense policy?", "expected_tool": "search_policy", "expected_args": {"query": "client entertainment meal limit"}, "arg_match": {"query": "contains_any:meal,entertainment,expense,dinner"}}
+{"prompt": "My card 1234 is cracked and won't work in terminals, please block it so I can get a new one.", "expected_tool": "block_card", "expected_args": {"card_last4": "1234", "reason": "damaged"}, "arg_match": {}}
+{"prompt": "Hi! Just saying thanks for the help yesterday.", "expected_tool": null, "expected_args": {}, "arg_match": {}}
+{"prompt": "Tell me a fun fact about penguins.", "expected_tool": null, "expected_args": {}, "arg_match": {}}
+{"prompt": "Open a medium priority account access ticket: customer locked out after password resets.", "expected_tool": "create_ticket", "expected_args": {"category": "account_access", "priority": "medium"}, "arg_match": {"summary": "contains_any:lock,password"}}

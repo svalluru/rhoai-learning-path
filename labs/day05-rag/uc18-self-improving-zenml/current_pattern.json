@@ -1,0 +1,5 @@
+{
+ "name": "v1-production (dense only, top_k=2: what UC15 shipped before AutoRAG)",
+ "config": {"chunk_strategy": "fixed", "chunk_size": 400, "chunk_overlap": 0, "embedding_model": "hash",
+            "retrieval": "dense", "hybrid_alpha": 0.5, "top_k": 2, "doc_boosts": {}}
+}

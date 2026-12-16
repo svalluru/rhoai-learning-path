@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+common/env.local.sh
+.env
+.env.*
+!.env.example
+results/
+*.secret.yaml
+.DS_Store
+rendered/
+tools/.steps-cache.json
+navigator.html

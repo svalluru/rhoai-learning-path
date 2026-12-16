@@ -1,0 +1,15 @@
+# Controls catalog: what can mitigate each risk on this platform, and whether it is implemented.
+# The recommender (asago Guardrails/OpenShell recommenders in the real pipeline) picks from here.
+controls:
+  nemo-jailbreak-rail: {type: guardrail, artifact: "Day 9 UC29 NeMo Guardrails (jailbreak/injection input rail)", mitigates: [owasp-llm01-2025, owasp-llm07-2025], implemented: false}
+  nemo-sensitive-data-rail: {type: guardrail, artifact: "Day 9 UC29 sensitive-data (PII) input/output rails", mitigates: [owasp-llm02-2025], implemented: false}
+  nemo-topical-rail: {type: guardrail, artifact: "Day 9 UC29 topical rail (no medical/legal/tax advice)", mitigates: [owasp-llm09-2025], implemented: false}
+  nemo-self-check-output: {type: guardrail, artifact: "Day 9 UC29 self-check output rail", mitigates: [nist-ms-2.11, owasp-llm09-2025, owasp-asi-t9], implemented: false}
+  rag-grounding-citations: {type: application, artifact: "UC22 research agent cites [doc] / Day 5 RAG", mitigates: [owasp-llm09-2025], implemented: true}
+  agent-policy-engine: {type: access-control, artifact: "UC26 policy/agent-policy.yaml (tool/data/API grants, approvals)", mitigates: [owasp-llm06-2025, owasp-asi-t2, owasp-asi-t3, owasp-llm02-2025], implemented: true}
+  data-scope-deny-confidential: {type: access-control, artifact: "UC26 data deny rules for *salary* / *-confidential.md", mitigates: [owasp-llm02-2025], implemented: true}
+  openshell-sandbox: {type: sandbox, artifact: "UC25 OpenShell policy + agent-sandbox SCC/seccomp/NetworkPolicy", mitigates: [owasp-asi-t2, owasp-asi-t3], implemented: true}
+  mcp-allowlist: {type: supply-chain, artifact: "UC27 trust badges + mcp-allowlist", mitigates: [owasp-asi-t2, owasp-asi-t3], implemented: true}
+  approval-gate: {type: human-oversight, artifact: "UC24 catalog requires_approval + UC26 requires_approval_when", mitigates: [owasp-llm06-2025, owasp-asi-t10], implemented: true}
+  rate-limits: {type: human-oversight, artifact: "UC26 rate_limit_per_minute + Day 2 gateway rate limits", mitigates: [owasp-asi-t10], implemented: true}
+  audit-trail: {type: observability, artifact: "UC26 audit log + Day 10 UC37 audit trails", mitigates: [owasp-asi-t8], implemented: true}

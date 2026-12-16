@@ -1,0 +1,37 @@
+# Argo CD Application (OpenShift GitOps) that renders the Helm chart from Git.
+# Applied by run.sh through apply_tpl, so ${GIT_REPO_URL}/${GIT_REVISION} come from common/env.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rhoai-addons
+  namespace: openshift-gitops
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: ${GIT_REPO_URL}
+    targetRevision: ${GIT_REVISION}
+    path: labs/day01-platform/uc01-helm-gitops/chart
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false          # never auto-delete operators
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
+    syncOptions:
+      - ServerSideApply=true
+  ignoreDifferences:
+    # Operators mutate these after creation; ignore to avoid endless OutOfSync.
+    - group: operators.coreos.com
+      kind: Subscription
+      jsonPointers: [/spec/startingCSV, /status]

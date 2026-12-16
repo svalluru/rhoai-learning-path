@@ -1,0 +1,19 @@
+# Scrape vLLM /metrics from every KServe predictor pod in ${NS_MODELS}.
+# Some RHOAI versions auto-create a ServiceMonitor for vLLM runtimes; if `oc get servicemonitor -n ${NS_MODELS}`
+# already lists one, skip this to avoid duplicate series.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vllm
+  namespace: ${NS_MODELS}
+spec:
+  selector:
+    matchExpressions:
+      - {key: serving.kserve.io/inferenceservice, operator: Exists}
+  podMetricsEndpoints:
+    - targetPort: 8080          # vLLM serves /metrics on its API port
+      path: /metrics
+      interval: 15s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_serving_kserve_io_inferenceservice]
+          targetLabel: isvc

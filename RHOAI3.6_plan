@@ -1,0 +1,409 @@
+# Red Hat AI 3.6 — 10-Day Hands-On Learning Plan
+
+**Budget:** 60 hours (6 hrs/day × 10 days)
+**Scope:** All features across 62 Red Hat AI blog articles, sequenced from foundations to advanced topics
+**Goal:** Build working familiarity with every major Red Hat AI 3.6 capability through progressive, hands-on use cases
+
+---
+
+## Learning Path Overview
+
+```
+Day 1-2: FOUNDATION        → Platform install, cluster config, model serving basics
+Day 3-4: INFERENCE          → GPU optimization, batch inference, cost & observability
+Day 5-6: DATA               → RAG, AutoRAG, Data Registry, document intelligence
+Day 7-8: AGENTS & SECURITY  → Multi-agent patterns, OpenShell, governance, access control
+Day 9:   GUARDRAILS & EVAL  → NeMo Guardrails, red teaming, EvalHub
+Day 10:  FINE-TUNING & CAP  → LoRA, speculator training, tracing, end-to-end integration
+```
+
+Each day follows the pattern: **Pre-read → Concept walkthrough → Hands-on lab → Checkpoint**.
+
+---
+
+## Day 1 — Platform Architecture, Installation & Multi-Tenancy
+
+**Theme:** Get Red Hat AI 3.6 running and understand the platform architecture.
+
+### Pre-Reading (1 hr)
+
+| # | Article | Why |
+|---|---------|-----|
+| 1 | [Red Hat AI 3.5: Scaling and governing AI agents in production](https://www.redhat.com/en/blog/red-hat-ai-35-scaling-and-governing-ai-agents-production) | Baseline — what shipped in 3.5 as your foundation |
+| 9 | [Red Hat AI 3.6: AI service-provider enhancements and multicluster model services](https://www.redhat.com/en/blog/red-hat-ai-36-introduces-ai-service-provider-enhancements-multicluster-model-services) | The 3.6 release you're targeting — new capabilities map |
+| 2 | [AI agents are reshaping enterprise applications — Red Hat AI is evolving with them](https://www.redhat.com/en/blog/ai-agents-are-reshaping-enterprise-applications-red-hat-ai-evolving-them) | Strategic context for where the platform is heading |
+
+### Concept Walkthrough (1 hr)
+
+| # | Article | Focus |
+|---|---------|-------|
+| 4 | [Managing enterprise AI at scale: Deployment patterns and Day 2 operations](https://www.redhat.com/en/blog/managing-enterprise-ai-scale-hosting-deployment-patterns-and-day-2-operations) | Hosting patterns (single-tenant, multi-tenant, hybrid), Day 2 ops concerns |
+| 8 | [Why sovereign AI demands a tenancy model, not just geography](https://www.redhat.com/en/blog/datacenter-myth-why-sovereign-ai-demands-tenancy-model-not-just-geography) | Tenancy isolation — why geography alone is not enough |
+| 5 | [Scaling enterprise AI fleets with Alquimia and OpenShift AI](https://www.redhat.com/en/blog/scaling-enterprise-ai-fleets-alquimia-and-red-hat-openshift-ai) | Fleet-scale management with Alquimia |
+
+### Hands-On Labs (3.5 hrs)
+
+**Use Case 1 — Automated OpenShift AI Installation (1.5 hrs)**
+Follow article #3 end-to-end. Set up a Helm chart that installs the Red Hat OpenShift AI operator and its dependencies. Wire it into a GitOps pipeline (Argo CD) so the entire AI platform configuration is declarative and version-controlled.
+- Article: [Automating Red Hat OpenShift AI installations with Helm and GitOps](https://developers.redhat.com/articles/2026/08/26/automating-red-hat-openshift-ai-installations-with-helm-and-gitops)
+
+**Use Case 2 — Cluster Autoscaler for GPU Nodes (1 hr)**
+Configure the OpenShift Cluster Autoscaler to scale GPU node pools based on pending inference workloads. Set min/max boundaries for GPU MachineSets. Test by submitting a burst of inference requests and watching nodes scale up, then back down.
+- Article: [Red Hat OpenShift autoscaling with Cluster Autoscaler](https://developers.redhat.com/articles/2026/08/25/red-hat-openshift-autoscaling-with-cluster-autoscaler)
+
+**Use Case 3 — Self-Service VM Backup on OpenShift (1 hr)**
+Set up self-service backup policies for virtual machines running on OpenShift Virtualization. This builds operational hygiene before you start deploying models.
+- Article: [Self-service backup for VMs on OpenShift](https://developers.redhat.com/articles/2026/08/28/self-service-backup-vms-openshift)
+
+### Day 1 Checkpoint
+- [ ] OpenShift AI is installed via Helm + GitOps
+- [ ] Cluster Autoscaler is configured and tested with GPU node scaling
+- [ ] You can articulate the difference between single-tenant vs. multi-tenant AI hosting
+- [ ] VM backup is configured for Day 2 resilience
+
+---
+
+## Day 2 — Model Serving, AI Gateway & Quantization
+
+**Theme:** Deploy your first models, expose them through the AI Gateway, and understand quantization.
+
+### Pre-Reading (45 min)
+
+| # | Article | Why |
+|---|---------|-----|
+| 10 | [AI Gateway 3.6: Laying the foundation for AI-native gateway capabilities](https://www.redhat.com/en/blog/ai-gateway-36-laying-foundation-ai-native-gateway-capabilities) | Understand the new 3.6 gateway — routing, auth, rate limiting for LLM traffic |
+| 23 | [Smart enough, fast enough: Choosing the right models for agentic work](https://www.redhat.com/en/blog/smart-enough-fast-enough-choosing-right-models-agentic-work) | Model selection trade-offs: cost vs. quality vs. latency |
+
+### Hands-On Labs (5.25 hrs)
+
+**Use Case 4 — Deploy an LLM via vLLM and Expose Through AI Gateway (2 hrs)**
+Deploy a model (e.g., Granite 3.1 8B) on OpenShift AI using vLLM as the serving runtime. Configure the AI Gateway 3.6 to front the model endpoint with authentication, rate limiting, and routing. Verify the full path: client → AI Gateway → vLLM → response.
+- Articles: #10, #9
+
+**Use Case 5 — Build Your Organization's AI API: Token Provider Pattern (1.5 hrs)**
+Follow article #11 to transform your cluster from a "token consumer" (calling external APIs) into a "token provider" (hosting models and exposing your own OpenAI-compatible API). Set up API keys, usage quotas, and a developer portal.
+- Article: [From token consumer to token provider: Building your organization's AI API](https://developers.redhat.com/articles/2026/09/10/from-token-consumer-to-token-provider-building-your-orgs-ai-api)
+
+**Use Case 6 — Quantize a Model with W8A8 INT8 and Benchmark (1.75 hrs)**
+Take the model from UC4. Quantize it using W8A8 INT8 techniques. Deploy the quantized variant alongside the full-precision one. Run identical prompts through both and compare: latency, throughput (tokens/sec), GPU memory usage, and output quality. Document the trade-offs.
+- Article: [Understanding W8A8 INT8 LLM quantization](https://developers.redhat.com/articles/2026/09/07/understanding-w8a8-int8-llm-quantization)
+
+### Day 2 Checkpoint
+- [ ] A model is deployed and serving via vLLM
+- [ ] AI Gateway 3.6 is routing requests with auth and rate limits
+- [ ] You have an internal AI API running (token provider pattern)
+- [ ] You can compare quantized vs. full-precision inference with real numbers
+
+---
+
+## Day 3 — Batch Inference, Priority Queuing & GPU Sharing
+
+**Theme:** Handle production-scale inference — batch jobs, shared GPUs, and priority-aware scheduling.
+
+### Pre-Reading (30 min)
+
+| # | Article | Why |
+|---|---------|-----|
+| 17 | [The context wall: What happens when an AI agent hits the GPU memory ceiling](https://www.redhat.com/en/blog/context-wall-what-happens-when-your-ai-agent-hits-gpu-memory-ceiling) | Understand the GPU memory constraint that all optimizations address |
+
+### Hands-On Labs (5.5 hrs)
+
+**Use Case 7 — Batch Inference with llm-d (1.5 hrs)**
+Deploy llm-d on OpenShift AI and run batch inference jobs — processing a corpus of documents (e.g., summarization of 500 text files). Configure batch parameters: concurrency, timeout, retry policy.
+- Article: [Batch inference on OpenShift AI with llm-d](https://developers.redhat.com/articles/2026/07/02/batch-inference-openshift-ai-llm-d)
+
+**Use Case 8 — Batch Gateway and Latency Protection (1.5 hrs)**
+Configure the new Batch Gateway (3.6 feature) to manage batch inference traffic separately from interactive requests. Implement the latency-protection techniques from article #16 — ensure batch workloads don't degrade interactive serving on shared GPUs.
+- Articles: [Batch Gateway in Red Hat OpenShift AI 3.6](https://developers.redhat.com/articles/2026/12/08/batch-gateway-red-hat-openshift-ai-3-6), [Prevent batch latency degradation on shared OpenShift AI GPUs](https://developers.redhat.com/articles/2026/12/10/prevent-batch-latency-degradation-red-hat-openshift-ai-gpus)
+
+**Use Case 9 — Priority-Aware GPU Sharing with llm-d Flow Control (1.5 hrs)**
+Configure llm-d's flow control to implement priority queuing on shared GPUs. Set up two tiers: high-priority (interactive user requests) and low-priority (batch analytics). Demonstrate that interactive requests preempt batch work under load.
+- Articles: [Shared GPUs without shared latency](https://www.redhat.com/en/blog/shared-gpus-without-shared-latency-priority-aware-serving-in-red-hat-ai), [llm-d Flow Control: Priority queuing for shared GPU inference](https://developers.redhat.com/articles/2026/08/27/llm-d-flow-control-priority-queuing-for-shared-gpu-inference)
+
+**Use Case 10 — Speculative Decoding with FastMTP Heads (1 hr)**
+Train a speculator model (article #18) and optimize it with FastMTP heads (article #19). Deploy alongside the main model. Measure the speedup in tokens/sec compared to standard autoregressive decoding.
+- Articles: [Fine-tuned model, cheaper and faster inference: Speculator training](https://www.redhat.com/en/blog/fine-tuned-model-cheaper-and-faster-inference-speculator-training-red-hat-openshift-ai-kubeflow), [Optimize vLLM speculative decoding with FastMTP heads](https://developers.redhat.com/articles/2026/09/08/optimize-vllm-speculative-decoding-fastmtp-heads)
+
+### Day 3 Checkpoint
+- [ ] Batch inference pipeline is running with llm-d
+- [ ] Batch Gateway separates batch and interactive traffic
+- [ ] Priority queuing prevents batch from starving interactive workloads
+- [ ] Speculative decoding is delivering measurable speedup
+
+---
+
+## Day 4 — Model Evaluation, Cost Tracking & Inference Observability
+
+**Theme:** Before deploying to production, measure performance, track costs, and set up observability.
+
+### Hands-On Labs (6 hrs)
+
+**Use Case 11 — Pre-Deployment Performance and Accuracy Testing (1.5 hrs)**
+Build a testing pipeline that catches poor LLM performance before deployment. Define accuracy benchmarks (e.g., F1 on a labeled dataset), latency SLAs, and throughput targets. Run the model through the pipeline and generate a pass/fail gate report.
+- Article: [Catching poor LLM performance and accuracy before deployment](https://developers.redhat.com/articles/2026/09/17/catching-poor-llm-performance-and-accuracy-before-deployment)
+
+**Use Case 12 — AI Cost Tracking Dashboard (1.5 hrs)**
+Instrument your inference endpoints to track cost per query, cost per token, GPU-hours consumed, and cost by team/project. Build a dashboard that answers "what did AI cost you this quarter?" broken down by model, workload type, and consumer.
+- Article: [What did AI cost you this quarter?](https://developers.redhat.com/articles/2026/09/18/what-did-ai-cost-you-this-quarter)
+
+**Use Case 13 — Full Inference-Stack Observability (2 hrs)**
+Deploy the now-GA full inference-stack observability from Red Hat AI 3.6. Set up monitoring for: LLM inference latency (time-to-first-token, inter-token latency), GPU utilization per model, request queuing depth, and error rates. Configure alerts for SLA violations.
+- Article: [Full inference-stack observability now GA in Red Hat AI 3.6](https://www.redhat.com/en/blog/full-inference-stack-observability-now-ga-red-hat-ai-36-monitor-llm-inference-latency-and-gpu-utilization-production)
+
+**Use Case 14 — Model Selection Matrix for Agentic Workloads (1 hr)**
+Using the frameworks from articles #23 and #21, build a decision matrix comparing 3-4 models across dimensions: reasoning quality, tool-calling accuracy, latency, cost per 1K tokens, and context window. Use this to pick the right model for the agent you'll build on Day 7.
+- Articles: #23, #21
+
+### Day 4 Checkpoint
+- [ ] Pre-deployment gate catches models that don't meet accuracy/latency thresholds
+- [ ] Cost tracking is running and you can answer "what did AI cost?" by workload
+- [ ] Full-stack observability dashboards show real-time inference metrics
+- [ ] You have a documented model selection matrix for agentic work
+
+---
+
+## Day 5 — RAG Pipelines & AutoRAG
+
+**Theme:** Connect models to enterprise knowledge — build retrieval-augmented generation from basic to production-grade.
+
+### Pre-Reading (30 min)
+
+| # | Article | Why |
+|---|---------|-----|
+| 29 | [AutoRAG advances in Red Hat OpenShift AI 3.5](https://www.redhat.com/en/blog/autorag-advances-red-hat-openshift-ai-35) | Understand AutoRAG architecture before building with it |
+
+### Hands-On Labs (5.5 hrs)
+
+**Use Case 15 — Orchestrate a Production RAG Pipeline (1.5 hrs)**
+Follow article #31 to build a complete RAG pipeline on OpenShift AI: document ingestion → chunking → embedding → vector store → retrieval → generation. Use a sample enterprise dataset (e.g., company policy documents).
+- Article: [Orchestrate production RAG with OpenShift AI](https://developers.redhat.com/articles/2026/09/01/orchestrate-production-rag-openshift-ai)
+
+**Use Case 16 — Deploy AutoRAG for Automatic Retrieval Optimization (1.5 hrs)**
+Set up AutoRAG to automatically optimize your RAG pipeline's retrieval. Let it tune chunking strategies, embedding models, and retrieval parameters without manual experimentation.
+- Article: [Bringing custom knowledge to agents with AutoRAG](https://developers.redhat.com/articles/2026/09/11/bringing-custom-knowledge-agents-autorag)
+
+**Use Case 17 — Build a Compliance Assistant with AutoRAG (1.5 hrs)**
+Follow article #30 to build a domain-specific compliance assistant. Ingest a set of regulatory documents, configure AutoRAG, and test with compliance queries. Evaluate retrieval precision and answer accuracy.
+- Article: [Build a compliance assistant with AutoRAG and OpenShift AI](https://www.redhat.com/en/blog/build-compliance-assistant-autorag-and-red-hat-openshift-ai)
+
+**Use Case 18 — Self-Improving RAG with ZenML (1 hr)**
+Set up a feedback loop where retrieval quality improves over time. Use ZenML to orchestrate the retraining pipeline that ingests user feedback signals and re-tunes the retrieval model.
+- Article: [How to build a self-improving RAG retrieval pipeline with ZenML and OpenShift AI](https://www.redhat.com/en/blog/how-build-self-improving-rag-retrieval-pipeline-zenml-and-red-hat-openshift-ai)
+
+### Day 5 Checkpoint
+- [ ] A production RAG pipeline is running end-to-end
+- [ ] AutoRAG has optimized retrieval without manual tuning
+- [ ] A compliance assistant answers regulatory questions accurately
+- [ ] You understand the feedback loop for self-improving retrieval
+
+---
+
+## Day 6 — Advanced RAG, Data Registry & Document Intelligence
+
+**Theme:** Scale RAG to graphs, formalize data management, and handle complex documents.
+
+### Hands-On Labs (6 hrs)
+
+**Use Case 19 — Agentic GraphRAG for Financial Disclosures (2 hrs)**
+Follow article #27 to build a GraphRAG system that understands entity relationships in financial documents. Build a knowledge graph from SEC filings or similar disclosures, then query it with an agent that reasons over the graph structure — not just flat text chunks.
+- Article: [How we built agentic GraphRAG for financial disclosures](https://developers.redhat.com/articles/2026/07/22/how-we-built-agentic-graphrag-financial-disclosures)
+
+**Use Case 20 — Data Registry: Discover and Register Data Assets (2 hrs)**
+Set up the new Data Registry (3.6 feature) to catalog your data assets — vector stores, document collections, model artifacts, datasets. Register assets from UCs 15-19. Test the discovery experience: can a human (and an agent) find the right data?
+- Articles: [Data Registry in Red Hat AI 3.6](https://www.redhat.com/en/blog/data-registry-red-hat-ai-36-efficient-data-discovery-humans-and-agents), [Discover and register data assets with Red Hat OpenShift AI](https://developers.redhat.com/articles/2026/12/10/discover-and-register-data-assets-red-hat-openshift-ai)
+
+**Use Case 21 — Document Intelligence with GroundX: 98% Billing Accuracy (2 hrs)**
+Follow article #35 to build a document intelligence pipeline that goes beyond OCR. Ingest complex billing documents (invoices, statements with tables and mixed layouts). Configure GroundX on OpenShift AI to extract structured data with high accuracy. Compare against basic OCR to quantify the improvement.
+- Article: [Beyond OCR: Achieving 98% billing accuracy with GroundX and OpenShift AI](https://www.redhat.com/en/blog/beyond-ocr-achieving-98-billing-accuracy-groundx-and-openshift-ai)
+
+### Day 6 Checkpoint
+- [ ] GraphRAG answers relationship questions that flat RAG cannot
+- [ ] Data Registry is cataloging assets and enabling discovery for both humans and agents
+- [ ] Document intelligence pipeline extracts structured data from complex layouts
+- [ ] You understand when to use standard RAG vs. GraphRAG vs. document extraction
+
+---
+
+## Day 7 — AI Agents & Agentic Orchestration
+
+**Theme:** Build, orchestrate, and understand the challenges of multi-agent systems.
+
+### Pre-Reading (45 min)
+
+| # | Article | Why |
+|---|---------|-----|
+| 37 | [Taming the agent beast: From monolithic prompts to modular agentic workflows](https://www.redhat.com/en/blog/taming-agent-beast-monolithic-prompt-modular-agentic-workflow) | Architecture philosophy — why modular beats monolithic |
+| 26 | [The last-mile problem in agentic AI: Why tool-calling reliability is harder than it looks](https://www.redhat.com/en/blog/last-mile-problem-agentic-ai-why-tool-calling-reliability-harder-it-looks) | The core challenge you'll face in every agent lab |
+| 39 | [When coding agents outpace code review: A framework for earned autonomy](https://www.redhat.com/en/blog/when-coding-agents-outpace-code-review-framework-earned-autonomy) | Governance philosophy for agents with increasing capabilities |
+
+### Hands-On Labs (5.25 hrs)
+
+**Use Case 22 — Build a Multi-Agent Supervisor Pattern (2 hrs)**
+Follow article #36 to build a supervisor agent that delegates tasks to specialized sub-agents (e.g., a research agent, a code agent, and a summarization agent). The supervisor coordinates, deconflicts, and aggregates results. Test with a complex task that requires all three sub-agents.
+- Article: [Build a multi-agent supervisor pattern with Red Hat AI](https://developers.redhat.com/articles/2026/07/01/build-multi-agent-supervisor-pattern-red-hat-ai)
+
+**Use Case 23 — Modular Agentic Workflow Refactoring (1.5 hrs)**
+Take a monolithic prompt (single agent doing everything) and refactor it into a modular agentic workflow following the patterns from article #37. Split responsibilities across specialized agents, define handoff protocols, and compare the modular version against the monolithic one on reliability, latency, and output quality.
+- Article: #37
+
+**Use Case 24 — AIOps Workflow with Ansible Automation Platform (1.75 hrs)**
+Follow article #38 to build an AI-driven AIOps workflow. The agent monitors infrastructure events, classifies incidents, recommends remediation, and triggers Ansible playbooks for automated resolution. Test with simulated infrastructure alerts.
+- Article: [Building an AI-driven AIOps workflow with Red Hat Ansible Automation Platform](https://developers.redhat.com/articles/2026/09/05/building-an-ai-driven-aiops-workflow-with-red-hat-ansible-automation-platform)
+
+### Day 7 Checkpoint
+- [ ] Multi-agent supervisor pattern is working with 3+ sub-agents
+- [ ] You can explain why modular agentic workflows outperform monolithic prompts
+- [ ] AIOps agent classifies incidents and triggers Ansible remediation
+- [ ] You understand tool-calling reliability challenges and mitigation strategies
+
+---
+
+## Day 8 — Agent Security, Governance & Access Control
+
+**Theme:** Lock down your agents — containment, identity, policy, and trust.
+
+### Pre-Reading (30 min)
+
+| # | Article | Why |
+|---|---------|-----|
+| 44 | [What risk-aware model deployment looks like in regulated industries](https://www.redhat.com/en/blog/what-risk-aware-model-deployment-looks-regulated-industries) | Regulatory framing for why these controls matter |
+
+### Hands-On Labs (5.5 hrs)
+
+**Use Case 25 — OpenShell: Kernel-Level Agent Containment (1.5 hrs)**
+Deploy OpenShell to enforce kernel-level boundaries for AI agents. Configure seccomp and namespace restrictions so an agent can execute code but cannot escape its sandbox, access the host filesystem, or make unauthorized network calls. Test by attempting breakout scenarios.
+- Articles: [Beyond container boundaries: Kernel-level agent security with OpenShell](https://www.redhat.com/en/blog/beyond-container-boundaries-kernel-level-agent-security-red-hat-openshift-ai-35), [OpenShell: Enforceable boundaries for AI agents](https://developers.redhat.com/articles/2026/12/01/openshell-enforceable-boundaries-ai-agents)
+
+**Use Case 26 — Policy-Driven Access Control for Agents (1.5 hrs)**
+Implement policy-driven access control following article #45. Define RBAC policies that limit which tools each agent can call, which data it can access, and which APIs it can reach. Use the containment, identity, and governance framework from article #43.
+- Articles: [AI agent security with policy-driven access control](https://www.redhat.com/en/blog/ai-agent-security-policy-driven-access-control), [Constraining AI agents with Red Hat AI: Containment, identity and governance](https://developers.redhat.com/articles/2026/09/16/constraining-ai-agents-with-red-hat-ai-containment-identity-and-governance)
+
+**Use Case 27 — MCP Server Trust Badges (1 hr)**
+Configure MCP Server Trust Badges (3.6 feature) to establish verified trust levels for Model Context Protocol servers. Set up badge verification so agents only connect to trusted MCP servers.
+- Article: [MCP Server Trust Badges in Red Hat OpenShift AI](https://developers.redhat.com/articles/2026/12/10/mcp-server-trust-badges-red-hat-openshift-ai)
+
+**Use Case 28 — Enterprise AI Risk Management with ASAGO (1.5 hrs)**
+Follow article #46 to set up ASAGO (Red Hat + NVIDIA collaboration) for enterprise AI risk management. Configure risk policies, model cards, and governance workflows. Apply to the agents built on Day 7.
+- Article: [How Red Hat and NVIDIA are turning enterprise AI risk management into practical protection with ASAGO](https://www.redhat.com/en/blog/how-red-hat-and-nvidia-are-turning-enterprise-ai-risk-management-practical-protection-asago-community)
+
+### Day 8 Checkpoint
+- [ ] OpenShell prevents agents from escaping container boundaries
+- [ ] RBAC policies restrict agent tool access, data access, and API calls
+- [ ] MCP Server Trust Badges are configured and enforced
+- [ ] ASAGO governance workflows are running for model risk management
+- [ ] You can explain the containment → identity → governance stack
+
+---
+
+## Day 9 — Guardrails, Red Teaming & AI Evaluation
+
+**Theme:** Ensure safety and correctness — guardrails at every layer, adversarial testing, and systematic evaluation.
+
+### Morning Block: NeMo Guardrails (3 hrs)
+
+**Use Case 29 — Develop NeMo Guardrails Locally and Deploy to OpenShift AI (1.5 hrs)**
+Develop guardrail configurations locally (article #52): define topical rails, fact-checking rails, and jailbreak detection. Then deploy to OpenShift AI (article #53) and wire them into the AI Gateway from Day 2.
+- Articles: [Developing LLM guardrail configurations locally with NeMo Guardrails](https://developers.redhat.com/articles/2026/09/01/developing-llm-guardrail-configs-locally-with-nemo-guardrails), [Deploy NeMo Guardrails on Red Hat OpenShift AI](https://developers.redhat.com/articles/2026/09/09/deploy-nemo-guardrails-on-red-hat-openshift-ai)
+
+**Use Case 30 — Secure Multimodal AI and Agent Tool Calls with Guardrails (1.5 hrs)**
+Extend guardrails to multimodal inputs (article #54) — images and text. Then secure agent tool calls at the gateway (article #55) so guardrails validate tool arguments and results before execution. Benchmark AI guardrails against traditional rule-based approaches (article #51).
+- Articles: [Securing multimodal AI with NeMo Guardrails and vision models](https://developers.redhat.com/articles/2026/11/25/securing-multimodal-ai-nemo-guardrails-and-vision-models), [Securing AI agent tool calls at the gateway with NeMo Guardrails](https://developers.redhat.com/articles/2026/12/02/securing-ai-agent-tool-calls-at-the-gateway-with-nemo-guardrails), [Benchmarking AI decision models against traditional guardrails](https://developers.redhat.com/articles/2026/10/02/benchmarking-ai-decision-models-against-traditional-guardrails)
+
+### Afternoon Block: Red Teaming & Evaluation (3 hrs)
+
+**Use Case 31 — Automated Red Teaming with TrustyAI and MiDojo (1.5 hrs)**
+Run automated red teaming against your deployed models. Use TrustyAI (article #49) for LLM-level attacks (prompt injection, jailbreaking, information extraction). Use MiDojo (article #50) for agent-level red teaming — testing whether agents can be tricked into unauthorized actions in realistic scenarios.
+- Articles: [Automate AI red teaming: Large language model risk identification and mitigation](https://www.redhat.com/en/blog/automate-ai-red-teaming-large-language-model-risk-identification-and-mitigation), [Automated Red Teaming for LLMs — TrustyAI](https://blog.trustyai.org/blog/engineering/automated-red-teaming/), [MiDojo: Improving AI agent security through real-world red teaming](https://developers.redhat.com/articles/2026/08/10/midojo-improve-ai-agent-security-real-world-red-teaming)
+
+**Use Case 32 — Evaluation Gallery and the Five Pillars of AI Evaluation (1.5 hrs)**
+Set up systematic model evaluation using the five-pillar framework (article #56): correctness, safety, fairness, robustness, and efficiency. Configure the Evaluation Gallery (article #57) with curated, repeatable evaluations. Run evaluations against models from Day 2 and compare results.
+- Articles: [Beyond benchmarks: The five pillars of AI evaluation systems](https://www.redhat.com/en/blog/beyond-benchmarks-5-pillars-ai-evaluation-systems), [Evaluation Gallery: Curated, repeatable model evaluation](https://www.redhat.com/en/blog/evaluation-gallery-curated-repeatable-model-evaluation)
+
+### Day 9 Checkpoint
+- [ ] NeMo Guardrails are deployed and wired into the AI Gateway
+- [ ] Guardrails cover text, multimodal, and agent tool calls
+- [ ] Red teaming has tested both model-level and agent-level attack surfaces
+- [ ] Evaluation Gallery runs repeatable evaluations across five pillars
+- [ ] You understand where guardrails beat traditional rules (and where they don't)
+
+---
+
+## Day 10 — Fine-Tuning, Observability & Capstone Integration
+
+**Theme:** Train custom models, instrument everything end-to-end, and validate the full stack.
+
+### Morning Block: Fine-Tuning (3 hrs)
+
+**Use Case 33 — LoRA Fine-Tuning with Ray on OpenShift AI (1.5 hrs)**
+Follow article #61 to LoRA fine-tune a base model on a domain-specific dataset using Ray on OpenShift AI. Deploy the fine-tuned adapter alongside the base model. Compare outputs on domain tasks.
+- Article: [LoRA fine-tuning on Red Hat OpenShift AI with Ray](https://developers.redhat.com/articles/2026/08/24/lora-fine-tuning-red-hat-openshift-ai-ray)
+
+**Use Case 34 — Specialized Model for Structured Outputs (1 hr)**
+Follow the Atos case studies (articles #59, #60) to understand how to build smaller, specialized models. Fine-tune a model to reliably produce structured outputs (JSON, specific schemas) for a domain task. Compare against a larger general-purpose model on accuracy and cost.
+- Articles: [How Atos uses Red Hat AI to build smaller specialized models for sovereign AI](https://www.redhat.com/en/blog/how-atos-uses-red-hat-ai-build-smaller-specialized-models-sovereign-ai), [Smaller model, sharper insights: How Atos approached structured outputs](https://developers.redhat.com/articles/2026/10/27/smaller-model-sharper-insights-how-atos-approached-structured-outputs)
+
+**Use Case 35 — Text-to-Speech Fine-Tuning with Kubeflow Trainer (30 min — walkthrough)**
+Walk through article #62's approach to fine-tuning a TTS model for a custom language using Kubeflow Trainer on OpenShift AI. Understand the pipeline even if you don't have audio data to train on.
+- Article: [Text-to-speech for any language: Fine-tuning with Kubeflow Trainer](https://developers.redhat.com/articles/2026/09/09/text-to-speech-for-any-language-fine-tuning-with-kubeflow-trainer-on-red-hat-openshift-ai)
+
+### Afternoon Block: Observability & Capstone (3 hrs)
+
+**Use Case 36 — Distributed Tracing for Agentic Workflows with OpenTelemetry (1 hr)**
+Instrument the multi-agent system from Day 7 with OpenTelemetry distributed tracing. Trace a request from the user through the supervisor → sub-agents → tool calls → LLM inference → response. Identify bottlenecks and failure points.
+- Article: [Distributed tracing for agentic workflows with OpenTelemetry](https://developers.redhat.com/articles/2026/04/06/distributed-tracing-agentic-workflows-opentelemetry)
+
+**Use Case 37 — Agent Audit Trails with Fullsend Observability (1 hr)**
+Set up audit trails for agent actions using the four-question framework from article #40: What did the agent do? Why did it do it? What data did it access? What was the outcome? Profile a secured agentic pipeline end-to-end (article #25).
+- Articles: [AI agent audit trails: Four questions for Fullsend observability](https://developers.redhat.com/articles/2026/12/09/ai-agent-audit-trails-4-questions-fullsend-observability), [Opening the black box: Profiling a secured agentic pipeline](https://www.redhat.com/en/blog/opening-black-box-profiling-secured-agentic-pipeline-red-hat-openshift-ai)
+
+**Use Case 38 — Capstone: End-to-End Validated Stack (1 hr)**
+Run a complete scenario that exercises the full stack built over 10 days:
+1. A user query hits the **AI Gateway** (Day 2)
+2. **Guardrails** validate the input (Day 9)
+3. The **supervisor agent** (Day 7) routes to a sub-agent
+4. The sub-agent uses **AutoRAG** (Day 5) to retrieve from the **Data Registry** (Day 6)
+5. Inference runs on a **priority-aware GPU** (Day 3) with a **fine-tuned model** (Day 10)
+6. The agent's tool calls are **policy-controlled** (Day 8) and **traced** (Day 10)
+7. Response passes through **output guardrails** (Day 9) before returning
+8. The full trace is visible in the **observability dashboard** (Day 4) with **audit trail** (Day 10)
+
+Verify every layer is working. This is your graduation exercise.
+
+### Day 10 Checkpoint
+- [ ] LoRA fine-tuned model is serving and outperforms the base on domain tasks
+- [ ] Distributed tracing shows full request flow through the agentic stack
+- [ ] Agent audit trails answer the four Fullsend questions
+- [ ] Capstone scenario exercises all 10 days of work in a single end-to-end flow
+
+---
+
+## Article Coverage Map
+
+Every article from the original list is mapped below to the day it appears in. Articles marked with **(3.6)** are features new or GA in Red Hat AI 3.6.
+
+| Day | Articles Covered |
+|-----|-----------------|
+| 1 | #1, #2, #3, #4, #5, #6, #7, #8, #9 **(3.6)** |
+| 2 | #10 **(3.6)**, #11, #20, #23 |
+| 3 | #12, #13, #14, #15 **(3.6)**, #16, #17, #18, #19 |
+| 4 | #21, #22, #24 **(3.6)** |
+| 5 | #28, #29, #30, #31, #32 |
+| 6 | #27, #33 **(3.6)**, #34 **(3.6)**, #35 |
+| 7 | #26, #36, #37, #38, #39 |
+| 8 | #41, #42, #43, #44, #45, #46, #47 **(3.6)** |
+| 9 | #48, #49, #50, #51, #52, #53, #54, #55, #56, #57 |
+| 10 | #25, #40, #58, #59, #60, #61, #62 |
+
+**Total: 62 articles → 38 hands-on use cases → 60 hours**
+
+---
+
+## Tips for Execution
+
+**Pacing:** If a lab takes longer than allocated, note what blocked you and move on. The capstone on Day 10 will catch gaps.
+
+**Cluster resources:** Days 3 and 10 are GPU-heavy. If you're on limited hardware, run UC7-10 (batch inference) and UC33 (fine-tuning) with smaller models (e.g., Granite 3B instead of 8B).
+
+**Documentation habit:** At the end of each day, spend 10 minutes writing down what surprised you and what didn't work as documented. These notes become invaluable when you later build real workloads.
+
+**3.6-specific features to pay special attention to:** AI Gateway (Day 2), Batch Gateway (Day 3), Full Inference-Stack Observability (Day 4), Data Registry (Day 6), MCP Server Trust Badges (Day 8), and the multicluster model services in the 3.6 release overview (Day 1).

@@ -1,0 +1,20 @@
+# S3 connection that AutoRAG reads documents from. run.sh fills these from the DSPA MinIO
+# secret (lab) - point at ODF/S3 in production. Labels/annotation make it a dashboard "Connection".
+apiVersion: v1
+kind: Secret
+metadata:
+  name: autorag-docs
+  namespace: ${NS_DATA}
+  labels:
+    opendatahub.io/dashboard: "true"
+    opendatahub.io/managed: "true"
+  annotations:
+    opendatahub.io/connection-type-ref: s3
+    openshift.io/display-name: autorag-docs
+type: Opaque
+stringData:
+  AWS_ACCESS_KEY_ID: "${AUTORAG_S3_ACCESS_KEY}"
+  AWS_SECRET_ACCESS_KEY: "${AUTORAG_S3_SECRET_KEY}"
+  AWS_S3_ENDPOINT: "${AUTORAG_S3_ENDPOINT}"
+  AWS_S3_BUCKET: "${AUTORAG_S3_BUCKET}"
+  AWS_DEFAULT_REGION: us-east-1

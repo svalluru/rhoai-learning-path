@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Dry-run shim for helm: template/lint/show are real, install/upgrade/uninstall are printed.
+real="$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v "common/testing" | paste -sd: -)" command -v helm)"
+case "${1:-}" in template|lint|show|version|dependency) exec "$real" "$@" ;; esac
+echo "[dry-run] helm $*" >&2; exit 0

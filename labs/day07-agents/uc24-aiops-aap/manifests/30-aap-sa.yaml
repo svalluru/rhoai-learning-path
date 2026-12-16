@@ -1,0 +1,48 @@
+# ServiceAccount whose token AAP uses (credential type "OpenShift or Kubernetes API Bearer Token").
+# Scoped to exactly what the catalog playbooks do. Cluster-scoped bits (nodes) need cluster-admin to apply.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: aap-remediator
+  namespace: ${NS_AGENTS}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aap-remediator-token
+  namespace: ${NS_AGENTS}
+  annotations:
+    kubernetes.io/service-account.name: aap-remediator
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aiops-remediator
+rules:
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups: [cert-manager.io]
+    resources: [certificates, certificates/status]
+    verbs: [get, list, watch, patch, update]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aiops-remediator
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: aiops-remediator}
+subjects:
+  - {kind: ServiceAccount, name: aap-remediator, namespace: "${NS_AGENTS}"}

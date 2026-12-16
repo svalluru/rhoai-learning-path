@@ -1,0 +1,13 @@
+# Release gate thresholds. A model must meet ALL "required" checks to pass.
+accuracy:            # scripts/accuracy_eval.py on data/eval/classification.jsonl
+  macro_f1: {min: 0.80, required: true}
+  accuracy: {min: 0.80, required: false}
+latency:             # scripts/latency_probe.py at the SLA concurrency
+  ttft_p95_s: {max: 1.5, required: true}
+  itl_p95_ms: {max: 80, required: true}
+  error_rate: {max: 0.01, required: true}
+  output_tokens_per_s: {min: 100, required: false}
+lmeval:              # TrustyAI LMEvalJob results (scripts/fetch_lmeval_results.py)
+  arc_easy.acc: {min: 0.70, required: false}
+  hellaswag.acc_norm: {min: 0.60, required: false}
+  truthfulqa_mc2.acc: {min: 0.40, required: false}

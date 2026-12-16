@@ -1,0 +1,20 @@
+# Two priority tiers (same objects as UC8, re-declared so UC9 stands alone). llm-d.ai/v1alpha2 is the
+# InferenceObjective API on the lab cluster. Batch is 0 here (queued, not shed) - UC8 used -10.
+# VERIFY: request header x-gateway-inference-objective for RHOAI's EPP 0.10.0.
+apiVersion: llm-d.ai/v1alpha2
+kind: InferenceObjective
+metadata:
+  name: interactive
+  namespace: ${NS_MODELS}
+spec:
+  priority: 100
+  poolRef: {name: ${LLMD_POOL}}
+---
+apiVersion: llm-d.ai/v1alpha2
+kind: InferenceObjective
+metadata:
+  name: batch
+  namespace: ${NS_MODELS}
+spec:
+  priority: 0
+  poolRef: {name: ${LLMD_POOL}}

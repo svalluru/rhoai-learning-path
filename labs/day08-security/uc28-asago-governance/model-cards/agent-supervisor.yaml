@@ -1,0 +1,22 @@
+# Agent (system) card for the UC22 supervisor.
+agent:
+  name: agent-supervisor
+  version: 1.0.0
+  base_model: granite-3-1-8b-instruct
+  sub_agents: [research, code, summarizer]
+  tools:
+    research: [search_knowledge_base, read_document]
+    code: [run_python]
+    summarizer: [count_words]
+  data_access: [kb:policies/* except *salary* and *-confidential.md]
+  side_effects: none
+controls:
+  access_policy: labs/day08-security/uc26-agent-access-control/policy/agent-policy.yaml
+  sandbox: labs/day08-security/uc25-openshell-containment
+  mcp_trust: labs/day08-security/uc27-mcp-trust-badges
+  guardrails: Day 9 UC29 (pending)
+  tracing: OpenTelemetry (UC36)
+risk:
+  tier: medium
+  last_governance_run: null
+  open_findings: []

@@ -1,0 +1,55 @@
+{{- if .Values.stubLlm.enabled }}
+{{- $name := printf "%s-stub-llm" (include "pa.fullname" .) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: stub-llm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: stub-llm}
+  template:
+    metadata:
+      labels: {{- include "pa.labels" . | nindent 8 }}
+        app.kubernetes.io/component: stub-llm
+    spec:
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: stub
+          image: {{ .Values.stubLlm.image }}
+          ports: [{name: http, containerPort: 8001}]
+          readinessProbe: {httpGet: {path: /v1/models, port: http}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            {{- include "pa.securityContext" . | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: stub-llm}
+  ports: [{name: http, port: 8001, targetPort: http}]
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: stub-llm}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+      ports: [{port: 8001, protocol: TCP}]
+{{- end }}
+{{- end }}

@@ -1,0 +1,20 @@
+---
+# Called by the EDA catch-all rule: forwards the alert to the AIOps agent service for LLM triage.
+- name: AIOps - AI triage
+  hosts: localhost
+  gather_facts: false
+  vars:
+    aiops_agent_url: "http://aiops-agent.ai-agents.svc:8080/v1/alerts"
+  tasks:
+    - name: Send alert to AIOps agent
+      ansible.builtin.uri:
+        url: "{{ aiops_agent_url }}"
+        method: POST
+        body_format: json
+        body: "{{ alert }}"
+        timeout: 120
+      register: triage
+
+    - name: Show decisions
+      ansible.builtin.debug:
+        var: triage.json.results

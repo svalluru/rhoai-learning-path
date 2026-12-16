@@ -1,0 +1,11 @@
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata: {name: governance-pipeline, namespace: "${NS_EVAL}"}
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata: {name: governance-pipeline, namespace: "${NS_EVAL}"}
+spec:
+  source: {type: Binary}
+  strategy: {type: Docker, dockerStrategy: {dockerfilePath: Containerfile}}
+  output: {to: {kind: ImageStreamTag, name: "governance-pipeline:latest"}}

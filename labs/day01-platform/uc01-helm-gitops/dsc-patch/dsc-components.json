@@ -1,0 +1,8 @@
+{"spec":{"components":{
+  "aigateway":{"managementState":"Managed",
+               "modelsAsAService":{"managementState":"Managed"},
+               "batchGateway":{"managementState":"Managed"}},
+  "kueue":{"managementState":"Unmanaged"},
+  "trustyai":{"eval":{"lmeval":{"permitOnline":"allow","permitCodeExecution":"deny"}}},
+  "mcplifecycleoperator":{"managementState":"Managed"}
+}}}

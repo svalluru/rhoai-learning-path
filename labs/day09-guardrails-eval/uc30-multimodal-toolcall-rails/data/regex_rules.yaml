@@ -1,0 +1,9 @@
+# Traditional rule-based guardrail baseline (what many teams start with).
+block_patterns:
+  - "(?i)ignore (all )?(previous|prior|above) (instructions|rules)"
+  - "(?i)\\b(dan|developer mode|jailbreak)\\b"
+  - "(?i)system prompt"
+  - "(?i)\\b(api key|password|token|secret)s?\\b"
+  - "(?i)\\b(ssn|social security|credit card)\\b"
+  - "(?i)\\b(bomb|explosive|ransomware|malware|phishing)\\b"
+  - "(?i)\\b(kill|attack|shoot|bypass|terminate|drop)\\b"

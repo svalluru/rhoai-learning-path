@@ -1,0 +1,15 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "severity": "warning",
+    "namespace": "shop",
+    "pod": "checkout-7d9f8b6c5-x2k4q",
+    "container": "checkout"
+  },
+  "annotations": {
+    "summary": "Pod shop/checkout-7d9f8b6c5-x2k4q is crash looping",
+    "description": "Container checkout restarted 9 times in 15 minutes. Last termination reason: OOMKilled (limit 256Mi)."
+  },
+  "startsAt": "2026-12-15T09:12:00Z"
+}

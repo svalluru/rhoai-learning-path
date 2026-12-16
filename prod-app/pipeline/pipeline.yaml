@@ -1,0 +1,117 @@
+# OpenShift Pipelines CI: clone -> unit tests -> build/push -> (optional ACS scan) -> promote via Argo CD.
+# VERIFY: task names/params for the cluster-resolver tasks match your OpenShift Pipelines version
+#         (1.17+ ships git-clone, buildah, openshift-client in the openshift-pipelines namespace).
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: policy-assistant-ci
+  namespace: ai-prod
+spec:
+  params:
+    - {name: git-url, type: string}
+    - {name: git-revision, type: string, default: main}
+    - {name: image, type: string, default: image-registry.openshift-image-registry.svc:5000/ai-prod/policy-assistant}
+    - {name: run-acs-scan, type: string, default: "false"}
+    - {name: promote, type: string, default: "true"}
+  workspaces:
+    - name: source
+  tasks:
+    - name: clone
+      taskRef:
+        resolver: cluster
+        params:
+          - {name: kind, value: task}
+          - {name: name, value: git-clone}
+          - {name: namespace, value: openshift-pipelines}
+      params:
+        - {name: URL, value: $(params.git-url)}
+        - {name: REVISION, value: $(params.git-revision)}
+      workspaces: [{name: output, workspace: source}]
+
+    - name: unit-tests
+      runAfter: [clone]
+      workspaces: [{name: source, workspace: source}]
+      taskSpec:
+        workspaces: [{name: source}]
+        steps:
+          - name: pytest
+            image: registry.access.redhat.com/ubi9/python-311:latest
+            workingDir: $(workspaces.source.path)/prod-app
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              python -m venv /tmp/venv && . /tmp/venv/bin/activate
+              pip install -q -r requirements-dev.txt
+              python -m pytest -q
+
+    - name: build
+      runAfter: [unit-tests]
+      taskRef:
+        resolver: cluster
+        params:
+          - {name: kind, value: task}
+          - {name: name, value: buildah}
+          - {name: namespace, value: openshift-pipelines}
+      params:
+        - {name: IMAGE, value: "$(params.image):$(tasks.clone.results.COMMIT)"}
+        - {name: DOCKERFILE, value: ./prod-app/Containerfile}
+        - {name: CONTEXT, value: .}
+      workspaces: [{name: source, workspace: source}]
+
+    - name: acs-scan
+      runAfter: [build]
+      when: [{input: $(params.run-acs-scan), operator: in, values: ["true"]}]
+      params:
+        - {name: image, value: "$(params.image)@$(tasks.build.results.IMAGE_DIGEST)"}
+      taskSpec:
+        params: [{name: image}]
+        steps:
+          - name: roxctl-check
+            image: registry.redhat.io/advanced-cluster-security/rhacs-roxctl-rhel8:4.6
+            env:
+              - name: ROX_API_TOKEN
+                valueFrom: {secretKeyRef: {name: acs-api, key: token}}
+              - name: ROX_CENTRAL_ENDPOINT
+                valueFrom: {secretKeyRef: {name: acs-api, key: endpoint}}
+            script: |
+              roxctl image check --insecure-skip-tls-verify -e "$ROX_CENTRAL_ENDPOINT" --image "$(params.image)"
+
+    - name: promote
+      runAfter: [build, acs-scan]
+      when: [{input: $(params.promote), operator: in, values: ["true"]}]
+      params:
+        - {name: tag, value: $(tasks.clone.results.COMMIT)}
+      taskSpec:
+        params: [{name: tag}]
+        steps:
+          - name: set-image-tag
+            image: registry.redhat.io/openshift4/ose-cli:latest
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              # GitOps-friendly promotion: change the Argo CD Application's helm parameter,
+              # Argo CD rolls out (and the ingest PostSync hook re-runs).
+              oc patch application policy-assistant -n openshift-gitops --type merge -p \
+                "{\"spec\":{\"source\":{\"helm\":{\"parameters\":[{\"name\":\"image.tag\",\"value\":\"$(params.tag)\"}]}}}}"
+              echo "promoted image tag $(params.tag)"
+---
+# Lets the pipeline SA patch the Argo CD Application (and nothing else in openshift-gitops).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: policy-assistant-promoter
+  namespace: openshift-gitops
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    resourceNames: [policy-assistant]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: policy-assistant-promoter
+  namespace: openshift-gitops
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: policy-assistant-promoter}
+subjects:
+  - {kind: ServiceAccount, name: pipeline, namespace: ai-prod}

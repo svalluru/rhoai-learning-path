@@ -1,0 +1,88 @@
+# PostgreSQL + pgvector as the production vector store (also supported by AutoRAG in 3.5+).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pgvector
+  namespace: ${NS_DATA}
+  labels: {app: pgvector}
+stringData:
+  POSTGRESQL_USER: rag
+  POSTGRESQL_PASSWORD: change-me-rag-password   # replace or manage with External Secrets in real use
+  POSTGRESQL_DATABASE: rag
+  PGVECTOR_DSN: postgresql://rag:change-me-rag-password@pgvector.${NS_DATA}.svc.cluster.local:5432/rag
+---
+# The `rag` user is not a superuser, so `CREATE EXTENSION vector` from the ingest script fails
+# ("permission denied to create extension"). The sclorg image sources postgresql-start/*.sh as the
+# superuser at every start: create the extension there (verified on the lab cluster).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pgvector-init
+  namespace: ${NS_DATA}
+  labels: {app: pgvector}
+data:
+  10-pgvector.sh: |
+    psql -d "$POSTGRESQL_DATABASE" -c "CREATE EXTENSION IF NOT EXISTS vector;"
+    psql -d "$POSTGRESQL_DATABASE" -c "GRANT ALL ON SCHEMA public TO \"$POSTGRESQL_USER\";"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pgvector-data
+  namespace: ${NS_DATA}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pgvector
+  namespace: ${NS_DATA}
+  labels: {app: pgvector, app.kubernetes.io/part-of: rag}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: pgvector}}
+  template:
+    metadata:
+      labels: {app: pgvector}
+    spec:
+      containers:
+        - name: postgres
+          # Community image used by Red Hat AI BU RAG examples (sclorg PostgreSQL 15 + pgvector, built for
+          # arbitrary UIDs). Admitted under restricted-v2 (scc-subject-review on this cluster). Pin a digest
+          # for production.
+          image: quay.io/rh-aiservices-bu/postgresql-15-pgvector-c9s:latest
+          envFrom:
+            - secretRef: {name: pgvector}
+          ports: [{containerPort: 5432, name: postgres}]
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/pgsql/data}
+            - {name: init, mountPath: /opt/app-root/src/postgresql-start}
+          readinessProbe:
+            exec: {command: ["/usr/libexec/check-container"]}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            exec: {command: ["/usr/libexec/check-container", "--live"]}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 2Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: pgvector-data}
+        - name: init
+          configMap: {name: pgvector-init}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pgvector
+  namespace: ${NS_DATA}
+  labels: {app: pgvector}
+spec:
+  selector: {app: pgvector}
+  ports: [{name: postgres, port: 5432, targetPort: 5432}]

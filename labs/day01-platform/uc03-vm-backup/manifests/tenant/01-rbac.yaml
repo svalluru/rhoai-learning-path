@@ -1,0 +1,38 @@
+# Grants the tenant user namespace admin plus self-service backup verbs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tenant-admin
+  namespace: ${TENANT_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: User, name: "${TENANT_USER}"}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: self-service-backup
+  namespace: ${TENANT_NS}
+rules:
+  - apiGroups: [oadp.openshift.io]
+    resources: [nonadminbackups, nonadminrestores, nonadminbackupstoragelocations, nonadmindownloadrequests]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [oadp.openshift.io]
+    resources: [nonadminbackups/status, nonadminrestores/status]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: self-service-backup
+  namespace: ${TENANT_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: self-service-backup}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: User, name: "${TENANT_USER}"}
+  - {kind: ServiceAccount, name: backup-scheduler, namespace: "${TENANT_NS}"}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup-scheduler
+  namespace: ${TENANT_NS}

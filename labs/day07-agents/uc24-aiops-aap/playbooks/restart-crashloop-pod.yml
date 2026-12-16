@@ -1,0 +1,65 @@
+---
+# Raise the memory limit of an OOMKilled container (by 50%, capped) and restart its workload.
+- name: AIOps - Restart crashlooping workload
+  hosts: localhost
+  gather_facts: false
+  vars:
+    target_namespace: ""
+    target_pod: ""
+    target_container: ""
+    memory_bump_percent: 50
+    memory_cap_mi: 2048
+  tasks:
+    - name: Read pod
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ target_namespace }}"
+        name: "{{ target_pod }}"
+      register: pod
+
+    - name: Fail if pod is gone
+      ansible.builtin.fail:
+        msg: "Pod {{ target_namespace }}/{{ target_pod }} not found"
+      when: pod.resources | length == 0
+
+    - name: Resolve owning Deployment via ReplicaSet
+      kubernetes.core.k8s_info:
+        kind: ReplicaSet
+        namespace: "{{ target_namespace }}"
+        name: "{{ pod.resources[0].metadata.ownerReferences[0].name }}"
+      register: rs
+
+    - name: Compute new memory limit
+      ansible.builtin.set_fact:
+        deploy_name: "{{ rs.resources[0].metadata.ownerReferences[0].name }}"
+        current_mi: >-
+          {{ (pod.resources[0].spec.containers | selectattr('name', 'equalto', target_container) | first)
+             .resources.limits.memory | default('256Mi') | regex_replace('Mi$', '') | int }}
+
+    - name: Patch Deployment memory limit
+      kubernetes.core.k8s:
+        state: patched
+        kind: Deployment
+        namespace: "{{ target_namespace }}"
+        name: "{{ deploy_name }}"
+        definition:
+          spec:
+            template:
+              metadata:
+                annotations:
+                  aiops.redhat.com/remediated-at: "{{ now(utc=true).isoformat() }}"
+              spec:
+                containers:
+                  - name: "{{ target_container }}"
+                    resources:
+                      limits:
+                        memory: "{{ [(current_mi | int * (100 + memory_bump_percent) / 100) | int, memory_cap_mi] | min }}Mi"
+
+    - name: Wait for rollout
+      kubernetes.core.k8s_info:
+        kind: Deployment
+        namespace: "{{ target_namespace }}"
+        name: "{{ deploy_name }}"
+        wait: true
+        wait_condition: {type: Available, status: "True"}
+        wait_timeout: 300

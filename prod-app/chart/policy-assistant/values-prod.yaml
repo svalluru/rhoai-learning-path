@@ -1,0 +1,32 @@
+# Production overrides:  helm upgrade --install pa chart/policy-assistant -f chart/policy-assistant/values-prod.yaml
+replicaCount: 3
+image:
+  pullPolicy: Always
+config:
+  # Through the AI Gateway (auth, token rate limits, routing) and NeMo Guardrails.
+  llmBaseUrl: https://maas.apps.CHANGE-ME/granite-3-1-8b-instruct/v1
+  retriever: pgvector
+  guardrailsMode: nemo
+  agentUrl: http://agent-supervisor.ai-agents.svc.cluster.local:8080
+  otelEndpoint: http://otel-collector.ai-platform.svc.cluster.local:4318
+  webConcurrency: 4
+existingSecret: policy-assistant-secrets
+resources:
+  requests: {cpu: "1", memory: 768Mi}
+  limits: {memory: 1536Mi}
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 12
+  targetCPUUtilizationPercentage: 65
+pdb:
+  maxUnavailable: 1
+networkPolicy:
+  extraEgress:
+    # Gateway is reached via its external hostname -> allow the router.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: openshift-ingress}
+      ports: [{port: 443, protocol: TCP}]
+postgres:
+  enabled: false   # operator-managed DB; DSN in existingSecret

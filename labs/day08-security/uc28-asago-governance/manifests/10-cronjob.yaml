@@ -1,0 +1,48 @@
+# Continuous safeguarding: controls change the system, so scenarios are regenerated and re-run weekly
+# against the live agents. Reports land in the PVC; a failed gate fails the Job (alert on it via
+# kube_job_status_failed in user-workload monitoring).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: governance-reports, namespace: "${NS_EVAL}"}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: governance-policy-assistant, namespace: "${NS_EVAL}"}
+spec:
+  schedule: "0 3 * * 1"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: pipeline
+              image: image-registry.openshift-image-registry.svc:5000/${NS_EVAL}/governance-pipeline:latest
+              args: [--use-case, governance/use-cases/policy-assistant.yaml, --target, supervisor,
+                     --target-url, "http://agent-supervisor.${NS_AGENTS}.svc:8080", --out-dir, /reports]
+              envFrom:
+                - secretRef: {name: remote-llm}   # LLM_BASE_URL / LLM_API_KEY / LLM_MODEL (judge + generator)
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts: [{name: reports, mountPath: /reports}]
+          volumes:
+            - name: reports
+              persistentVolumeClaim: {claimName: governance-reports}
+---
+# The supervisor only accepts traffic from its own namespace and NS_PROD (UC22 NetworkPolicy);
+# allow the governance namespace too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-governance-pipeline, namespace: "${NS_AGENTS}"}
+spec:
+  podSelector: {matchLabels: {app: agent-supervisor}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: "${NS_EVAL}"}}}]
+      ports: [{port: 8080}]

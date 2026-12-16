@@ -1,0 +1,11 @@
+# No-GPU smoke environment: stub LLM, BM25 retriever, single replica.
+replicaCount: 1
+config:
+  llmBaseUrl: http://policy-assistant-stub-llm:8001/v1
+  embedBaseUrl: http://policy-assistant-stub-llm:8001/v1
+  llmModel: stub
+  retriever: local
+stubLlm:
+  enabled: true
+pdb:
+  enabled: false

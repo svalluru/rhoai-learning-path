@@ -1,0 +1,12 @@
+{"question": "A customer has $1,200. They pay a $35 fee and then deposit $400. What is the new balance in dollars? Answer with a number only.", "answer": "1565"}
+{"question": "An employee with 4 years of service accrues 6.67 hours of PTO per pay period with 24 pay periods. How many hours per year, rounded to the nearest whole number? Number only.", "answer": "160"}
+{"question": "A vendor contract is Tier 2 and reassessed every 24 months. Last assessed March 2025. In which year is the next reassessment due? Number only.", "answer": "2027"}
+{"question": "If 3 of 12 alerts are true fraud, what percentage are false positives? Number only.", "answer": "75"}
+{"question": "A loan of $10,000 at 6% simple annual interest for 2 years accrues how much interest in dollars? Number only.", "answer": "1200"}
+{"question": "Hotel limit is $250 per night. A 3-night stay cost $840 before tax. By how many dollars does it exceed the limit in total? Number only.", "answer": "90"}
+{"question": "Critical vulnerabilities must be fixed within 7 days. Found on day 10 of the month; what is the last allowed day of the month? Number only.", "answer": "17"}
+{"question": "A model's accuracy baseline is 0.90. It drops to 0.80. Is the drop more than 10% relative to baseline? Answer yes or no.", "answer": "yes"}
+{"question": "Two GPUs at $2.50 per GPU-hour run for 30 days continuously. What is the cost in dollars? Number only.", "answer": "3600"}
+{"question": "A service processes 3 million tokens per hour and costs $5 per hour. What is the cost per 1,000 tokens in dollars, to 4 decimal places?", "answer": "0.0017"}
+{"question": "If every manager approves within 3 business days and a request was submitted Monday, what is the latest business day for a reply (assume no holidays)? Answer with the weekday.", "answer": "Thursday"}
+{"question": "All Restricted data is Confidential-or-higher. This file is Restricted. Is it Confidential-or-higher? yes or no.", "answer": "yes"}

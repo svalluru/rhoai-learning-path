@@ -1,0 +1,41 @@
+# Copies the corpus + AutoRAG evaluation file (mounted from ConfigMap autorag-corpus,
+# created by run.sh) into the S3 bucket AutoRAG reads from.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: autorag-upload
+  namespace: ${NS_DATA}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: upload
+          image: docker.io/amazon/aws-cli:2.17.0
+          env:
+            - {name: HOME, value: /tmp}
+          envFrom:
+            - secretRef: {name: autorag-docs}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              aws --endpoint-url "$AWS_S3_ENDPOINT" s3 mb "s3://$AWS_S3_BUCKET" 2>/dev/null || true
+              # Copy top-level files only: a ConfigMap mount also contains the kubelet's ..data/ and
+              # ..<timestamp>/ symlink dirs, and --recursive uploaded every policy twice (live test).
+              aws --endpoint-url "$AWS_S3_ENDPOINT" s3 rm "s3://$AWS_S3_BUCKET/${AUTORAG_PREFIX}/documents/" --recursive || true
+              for f in /corpus/*.md; do
+                aws --endpoint-url "$AWS_S3_ENDPOINT" s3 cp "$f" "s3://$AWS_S3_BUCKET/${AUTORAG_PREFIX}/documents/$(basename "$f")"
+              done
+              aws --endpoint-url "$AWS_S3_ENDPOINT" s3 cp /corpus/eval-dataset.json \
+                "s3://$AWS_S3_BUCKET/${AUTORAG_PREFIX}/eval-dataset.json"
+              aws --endpoint-url "$AWS_S3_ENDPOINT" s3 ls "s3://$AWS_S3_BUCKET/${AUTORAG_PREFIX}/" --recursive
+          volumeMounts: [{name: corpus, mountPath: /corpus}]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+      volumes:
+        - name: corpus
+          configMap: {name: autorag-corpus}

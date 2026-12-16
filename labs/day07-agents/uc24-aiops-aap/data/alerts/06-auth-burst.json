@@ -1,0 +1,14 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "AIGatewayAuthFailuresBurst",
+    "severity": "warning",
+    "namespace": "ai-platform",
+    "source_ip": "203.0.113.77"
+  },
+  "annotations": {
+    "summary": "600 failed API-key authentications in 5 minutes from one IP",
+    "description": "Requests to /v1/chat/completions with rotating invalid API keys. Possible credential stuffing."
+  },
+  "startsAt": "2026-12-15T11:00:00Z"
+}

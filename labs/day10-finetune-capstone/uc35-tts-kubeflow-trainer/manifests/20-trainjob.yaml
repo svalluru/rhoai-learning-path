@@ -1,0 +1,44 @@
+# Kubeflow Trainer v2 TrainJob, checked against this cluster (RHOAI 3.5.6, `oc explain trainjob.spec`):
+#   spec: runtimeRef (required), trainer, initializer, podTemplateOverrides, labels/annotations, suspend.
+# Runtime: ClusterTrainingRuntime `torch-distributed` (RHOAI's CUDA torch runtime, image
+# registry.redhat.io/rhoai/odh-th-torch-cuda-py312-rhel9, single replicated job "node", torchrun
+# numProcPerNode auto). It has no dataset/model initializer jobs, so the script downloads from the HF
+# Hub itself (load_dataset / from_pretrained accept Hub ids). List runtimes: oc get clustertrainingruntimes
+apiVersion: trainer.kubeflow.org/v1alpha1
+kind: TrainJob
+metadata:
+  name: tts-finetune-${TTS_LANG}
+  namespace: ${NS_TRAINING}
+  labels:
+    app: tts-finetune
+    # kueue.x-k8s.io/queue-name: team-ds     # optional: admit through Kueue (Day 3)
+spec:
+  runtimeRef:
+    name: ${TRAINING_RUNTIME}
+    apiGroup: trainer.kubeflow.org
+    kind: ClusterTrainingRuntime
+  trainer:
+    numNodes: 1
+    # No image override: use the runtime's Red Hat CUDA torch image.
+    command: ["bash", "-c"]
+    args:
+      - |
+        export HOME=/tmp HF_HOME=/mnt/output/hf-cache
+        pip install -q --user "transformers>=4.46,<5" "datasets[audio]>=3.0,<4" speechbrain soundfile accelerate sentencepiece
+        python /code/finetune_tts.py --language ${TTS_LANG} \
+          --dataset-dir ${TTS_DATASET} --model-dir ${TTS_BASE_MODEL} \
+          --output-dir /mnt/output/speecht5-${TTS_LANG} --max-steps ${TTS_MAX_STEPS}
+    resourcesPerNode:
+      requests: {cpu: "4", memory: 32Gi, nvidia.com/gpu: "1"}
+      limits: {cpu: "8", memory: 48Gi, nvidia.com/gpu: "1"}
+  podTemplateOverrides:
+    - targetJobs: [{name: node}]
+      spec:
+        volumes:
+          - {name: code, configMap: {name: tts-finetune-code}}
+          - {name: output, persistentVolumeClaim: {claimName: tts-output}}
+        containers:
+          - name: node
+            volumeMounts:
+              - {name: code, mountPath: /code}
+              - {name: output, mountPath: /mnt/output}

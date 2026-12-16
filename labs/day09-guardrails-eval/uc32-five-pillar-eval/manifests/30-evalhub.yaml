@@ -1,0 +1,19 @@
+# EvalHub = the "Evaluation Gallery" backend in this RHOAI release (eval-hub-ui in the dashboard).
+# Schema checked against this cluster (trustyai.opendatahub.io/v1 EvalHub). providers/collections must
+# match ConfigMaps labelled trustyai.opendatahub.io/evalhub-{provider,collection}-name in
+# redhat-ods-applications. Present on this cluster:
+#   providers:   lm-evaluation-harness, garak, garak-kfp, guidellm, ragas, lighteval, inspect, deepeval, ibm-clear
+#   collections: safety-and-fairness-v1, standard-llm-evals-v1, reasoning-v1, toxicity-and-ethical-principles,
+#                coding-v1, instruction-following-v1, leaderboard-v2, long-context-v1, model-validation
+apiVersion: trustyai.opendatahub.io/v1
+kind: EvalHub
+metadata:
+  name: evalhub
+  namespace: ${NS_EVAL}
+spec:
+  replicas: 1
+  tenancy: single          # serve only this namespace (multi = namespaces labelled evalhub.trustyai.opendatahub.io/tenant)
+  database:
+    type: sqlite           # lab/dev; use postgresql + a Secret with db-url for anything persistent
+  providers: [lm-evaluation-harness, garak, guidellm, ragas]
+  collections: [safety-and-fairness-v1, standard-llm-evals-v1, reasoning-v1, toxicity-and-ethical-principles]

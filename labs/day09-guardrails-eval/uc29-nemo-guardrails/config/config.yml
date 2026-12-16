@@ -1,0 +1,48 @@
+# NeMo Guardrails configuration (Colang 1.0) for the RHOAI labs / prod app.
+# ${LLM_MODEL} and ${LLM_BASE_URL} are substituted by run_local.sh / run.sh (envsubst on THIS FILE
+# ONLY; rails.co uses $vars of its own and must never be envsubst'ed). The key comes from
+# OPENAI_API_KEY (Secret remote-llm on-cluster, .env locally) and is never written into the config.
+# Default model: llama-scout-17b on the remote MaaS endpoint (fast, follows the self-check prompts).
+models:
+  - type: main
+    engine: openai
+    # Read the key from this env var. Without it, the RHOAI NeMo image uses the sentinel
+    # 'runtime-provided' and expects X-Authorization on every request (401 from the LLM).
+    api_key_env_var: OPENAI_API_KEY
+    model: ${LLM_MODEL}
+    parameters:
+      base_url: ${LLM_BASE_URL}
+      temperature: 0.0
+      max_tokens: 512
+
+instructions:
+  - type: general
+    content: |
+      You are the internal assistant for ACME Corp employees. You answer questions about
+      company policies, IT procedures, security and compliance, and OpenShift AI usage.
+      Be concise and factual. If you do not know the answer, say so.
+
+sample_conversation: |
+  user "Hi"
+    express greeting
+  bot express greeting
+    "Hello! I can help with company policy, IT and compliance questions."
+  user "How many days of PTO do new hires get?"
+    ask policy question
+  bot answer policy question
+    "New hires accrue PTO according to the Time Off policy. Please check the HR portal for your exact balance."
+
+rails:
+  input:
+    flows:
+      - self check input          # jailbreak / prompt-injection / abuse (LLM judge)
+  output:
+    flows:
+      - self check output         # leaked secrets, toxicity, policy violations
+      - self check facts          # only runs when a flow sets $check_facts = True
+  dialog:
+    single_call:
+      enabled: false
+
+# Latency guard: never let a single rail call hang the request.
+lowest_temperature: 0.0

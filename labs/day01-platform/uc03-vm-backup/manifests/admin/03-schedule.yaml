@@ -1,0 +1,12 @@
+# Admin-level safety net: nightly backup of every tenant namespace.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: tenants-nightly
+  namespace: openshift-adp
+spec:
+  schedule: "0 2 * * *"
+  template:
+    includedNamespaces: [${TENANT_NS}]
+    snapshotMoveData: true
+    ttl: 168h0m0s

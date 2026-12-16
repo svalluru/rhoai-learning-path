@@ -1,0 +1,17 @@
+{
+ "task": "Classify a retail banking customer support message into exactly one category.",
+ "labels": [
+  "billing",
+  "technical",
+  "account_access",
+  "fraud",
+  "card_services"
+ ],
+ "label_descriptions": {
+  "billing": "fees, charges, refunds, interest, statements amounts",
+  "technical": "app/website bugs, errors, performance",
+  "account_access": "login, passwords, locked accounts, ownership/access rights",
+  "fraud": "unauthorized activity, scams, phishing, identity theft",
+  "card_services": "card delivery, activation, limits, PIN, wallets, rewards, declines"
+ }
+}

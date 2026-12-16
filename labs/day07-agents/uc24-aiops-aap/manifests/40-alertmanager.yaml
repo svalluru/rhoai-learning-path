@@ -1,0 +1,20 @@
+# User-workload alerts from ${NS_MODELS} -> AIOps agent webhook.
+# Requires user workload monitoring with alertmanager enabled (see Day 4 UC13). For platform alerts,
+# add the same webhook receiver to the cluster Alertmanager config (secret alertmanager-main in
+# openshift-monitoring) or point it at the EDA rulebook activation instead.
+apiVersion: monitoring.coreos.com/v1beta1
+kind: AlertmanagerConfig
+metadata:
+  name: aiops-agent
+  namespace: ${NS_MODELS}
+spec:
+  route:
+    receiver: aiops-agent
+    groupBy: [alertname]
+    groupWait: 30s
+    repeatInterval: 4h
+  receivers:
+    - name: aiops-agent
+      webhookConfigs:
+        - url: http://aiops-agent.${NS_AGENTS}.svc:8080/v1/alerts
+          sendResolved: true

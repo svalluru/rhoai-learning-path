@@ -1,0 +1,18 @@
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: aiops-agent
+  namespace: ${NS_AGENTS}
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: aiops-agent
+  namespace: ${NS_AGENTS}
+spec:
+  source: {type: Binary}
+  strategy:
+    type: Docker
+    dockerStrategy: {dockerfilePath: Containerfile}
+  output:
+    to: {kind: ImageStreamTag, name: "aiops-agent:latest"}

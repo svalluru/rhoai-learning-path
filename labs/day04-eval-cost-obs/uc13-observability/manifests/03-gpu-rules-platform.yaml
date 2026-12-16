@@ -1,0 +1,29 @@
+# GPU alerts read DCGM metrics from the GPU Operator namespace, so they are evaluated in
+# ${NS_PLATFORM}. That requires the namespacesWithoutLabelEnforcement setting (UC12 admin patch).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gpu-health
+  namespace: ${NS_PLATFORM}
+spec:
+  groups:
+    - name: gpu-health.alerts
+      rules:
+        - alert: GPUSaturated
+          expr: avg by (exported_namespace, exported_pod) (DCGM_FI_DEV_GPU_UTIL) > 95
+          for: 15m
+          labels: {severity: info}
+          annotations:
+            summary: "GPU for {{ $labels.exported_namespace }}/{{ $labels.exported_pod }} at {{ $value }}% for 15m"
+        - alert: GPUMemoryNearlyFull
+          expr: |
+            max by (exported_namespace, exported_pod, gpu) (DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE)) > 0.95
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "GPU memory {{ $value | humanizePercentage }} on {{ $labels.exported_pod }}"
+        - alert: GPUXidErrors
+          expr: increase(DCGM_FI_DEV_XID_ERRORS[10m]) > 0
+          labels: {severity: critical}
+          annotations:
+            summary: "XID error on GPU {{ $labels.gpu }} node {{ $labels.Hostname }}"

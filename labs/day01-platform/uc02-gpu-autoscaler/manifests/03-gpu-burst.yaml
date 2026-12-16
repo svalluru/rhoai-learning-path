@@ -1,0 +1,45 @@
+# Burst workload: each replica asks for one GPU. Scaling replicas above the current
+# GPU capacity leaves pods Pending, which is what triggers the autoscaler.
+# The pod runs a small vLLM server so the burst is real inference, not a sleep loop.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-burst
+  namespace: ${NS_MODELS}
+  labels: {app: gpu-burst}
+spec:
+  replicas: 0
+  selector:
+    matchLabels: {app: gpu-burst}
+  template:
+    metadata:
+      labels: {app: gpu-burst}
+    spec:
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: vllm
+          image: ${VLLM_IMAGE}
+          args: ["--model", "${SMALL_MODEL_HF_ID}", "--served-model-name", "${SMALL_MODEL_HF_ID}", "--port", "8080",
+                 "--max-model-len", "4096", "--gpu-memory-utilization", "${BURST_GPU_UTIL}"]
+          env:
+            - {name: HF_HOME, value: /tmp/hf}
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          resources:
+            requests: {cpu: "2", memory: 12Gi, nvidia.com/gpu: "1"}
+            limits: {memory: 16Gi, nvidia.com/gpu: "1"}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gpu-burst
+  namespace: ${NS_MODELS}
+spec:
+  selector: {app: gpu-burst}
+  ports: [{port: 8080, targetPort: 8080, name: http}]

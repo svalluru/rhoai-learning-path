@@ -1,0 +1,40 @@
+# Runs the demo secured pipeline in-cluster; its stdout audit lines are collected by
+# OpenShift Logging (if installed) exactly like a real agent's would be.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: audit-demo
+  namespace: ${NS_AGENTS}
+  labels: {app: audit-demo, rhoai-labs/audit: "true"}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app: audit-demo, rhoai-labs/audit: "true"}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: demo
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          command: ["python", "/opt/uc37/scripts/demo_pipeline.py", "--speed", "1", "--out", "/tmp/audit.jsonl"]
+          env:
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+          volumeMounts:
+            - {name: code, mountPath: /opt/uc37}
+      volumes:
+        - name: code
+          configMap:
+            name: audit-lib
+            items:
+              - {key: __init__.py, path: audit/__init__.py}
+              - {key: logger.py, path: audit/logger.py}
+              - {key: schema.json, path: audit/schema.json}
+              - {key: demo_pipeline.py, path: scripts/demo_pipeline.py}

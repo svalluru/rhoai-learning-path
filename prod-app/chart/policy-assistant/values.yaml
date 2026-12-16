@@ -1,0 +1,105 @@
+# Defaults are safe for a lab/dev cluster. See values-prod.yaml for production overrides.
+replicaCount: 2
+
+image:
+  # Built by prod-app/pipeline (Tekton) into the internal registry.
+  repository: image-registry.openshift-image-registry.svc:5000/ai-prod/policy-assistant
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+config:
+  logLevel: INFO
+  # OpenAI-compatible endpoint: the AI Gateway (UC4/UC5) or the vLLM predictor directly.
+  llmBaseUrl: http://granite-3-1-8b-instruct-predictor.ai-models.svc.cluster.local:8080/v1
+  llmModel: granite-3-1-8b-instruct
+  llmTimeoutSeconds: 60
+  llmMaxTokens: 512
+  llmMaxRetries: 2
+  llmExtraHeaders: {}         # UC9 priority band: {x-gateway-inference-objective: interactive}
+  embedBaseUrl: http://granite-embedding-predictor.ai-models.svc.cluster.local:8080/v1
+  embedModel: granite-embedding-125m-english
+  retriever: local            # local (BM25 over baked-in docs) | pgvector
+  topK: 4
+  chunkSize: 800              # set from the UC16 AutoRAG winner (pattern.json .config)
+  chunkOverlap: 120
+  guardrailsMode: local       # local | nemo
+  # UC29: TrustyAI NemoGuardrails behind kube-rbac-proxy. For the plain-Deployment fallback use
+  # http://guardrails.ai-guardrails.svc:8000/v1 and guardrailsAuth: false.
+  guardrailsUrl: https://guardrails.ai-guardrails.svc:443/v1
+  guardrailsConfigId: rhoai-labs
+  guardrailsFactCheck: true   # false for NeMo configs with passthrough: true (see uc38 guardrails/config.yml)
+  guardrailsAuth: true        # projected SA token + OpenShift service CA (only used when guardrailsMode=nemo)
+  agentUrl: ""                # UC22: http://agent-supervisor.ai-agents.svc.cluster.local:8080
+  otelEndpoint: ""            # UC36: http://otel-collector.ai-platform.svc.cluster.local:4318
+  webConcurrency: 2
+
+# Secret holding APP_LLM_API_KEY, APP_EMBED_API_KEY, APP_API_KEYS (sha256 digests), APP_PG_DSN.
+# In production create it out-of-band (External Secrets / Vault) and set existingSecret.
+existingSecret: ""
+secret:
+  llmApiKey: not-needed
+  embedApiKey: not-needed
+  apiKeySha256: []            # e.g. ["<sha256 of key>"]; empty = gateway-only auth
+
+resources:
+  requests: {cpu: 250m, memory: 384Mi}
+  limits: {memory: 768Mi}
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: true
+  maxUnavailable: 1
+
+route:
+  enabled: true
+  host: ""                    # empty = generated
+  timeoutSeconds: 90
+  rateLimit:                  # HAProxy per-source-IP limits (gateway does per-key limits)
+    enabled: true
+    concurrentConnections: 20
+    httpRate: 50
+
+networkPolicy:
+  enabled: true
+  # Namespaces the app may call. Must match common/env.sh.
+  egressNamespaces: [ai-models, ai-platform, ai-guardrails, ai-data, ai-agents]
+  # Allow HTTPS to the internet, e.g. a remote Models-as-a-Service endpoint (values-lab.yaml).
+  allowExternalHttps: false
+  extraEgress: []
+
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true
+  sloLatencyP95Seconds: 8
+  sloErrorRatio: 0.05
+
+podSecurity:
+  readOnlyRootFilesystem: true
+
+nodeSelector: {}
+tolerations: []
+
+# In-cluster pgvector (lab convenience). For production use an operator-managed
+# Postgres (Crunchy Postgres for Kubernetes / EDB) and set config.retriever=pgvector
+# plus APP_PG_DSN in existingSecret.
+postgres:
+  enabled: false
+  # VERIFY: RHEL 9.5+ postgresql-16 images ship the pgvector extension; otherwise use a pgvector-enabled image.
+  image: registry.redhat.io/rhel9/postgresql-16:latest
+  storage: 5Gi
+  database: policies
+  user: policy
+  password: change-me-in-prod
+
+ingest:
+  enabled: true               # runs only when config.retriever=pgvector
+
+# No-GPU smoke testing: deploy the OpenAI-compatible stub and point llmBaseUrl at it.
+stubLlm:
+  enabled: false
+  image: image-registry.openshift-image-registry.svc:5000/ai-prod/stub-llm:latest

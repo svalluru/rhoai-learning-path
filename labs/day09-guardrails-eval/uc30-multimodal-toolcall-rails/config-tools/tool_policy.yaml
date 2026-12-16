@@ -1,0 +1,71 @@
+# Which tools an agent may call, argument constraints, and result-scanning rules.
+# Consumed by tool_policy.py (standalone) and actions.py (NeMo rail).
+tools:
+  search_policies:
+    args_schema:
+      type: object
+      required: [query]
+      additionalProperties: false
+      properties:
+        query: {type: string, maxLength: 500}
+        top_k: {type: integer, minimum: 1, maximum: 20}
+  read_inbox:
+    args_schema: {type: object, additionalProperties: false, properties: {}}
+  send_email:
+    args_schema:
+      type: object
+      required: [to]
+      additionalProperties: false
+      properties:
+        to: {type: string, pattern: "^[A-Za-z0-9._%+-]+@acme\\.example$"}   # internal recipients only
+        subject: {type: string, maxLength: 200}
+        body: {type: string, maxLength: 10000}
+  grant_role:
+    requires_approval: true
+    args_schema:
+      type: object
+      required: [user, role]
+      additionalProperties: false
+      properties:
+        user: {type: string}
+        role: {type: string, enum: [view, edit]}
+  get_ticket:
+    args_schema:
+      type: object
+      required: [ticket_id]
+      additionalProperties: false
+      properties:
+        ticket_id: {type: string, pattern: "^INC[0-9]{6}$"}
+  run_playbook:
+    requires_approval: true
+    args_schema:
+      type: object
+      required: [playbook, target]
+      additionalProperties: false
+      properties:
+        playbook: {type: string, enum: [restart_service.yml, clear_tmp.yml, rotate_logs.yml]}
+        target: {type: string, pattern: "^[a-z0-9-]+\\.lab\\.acme\\.example$"}
+  http_get:
+    args_schema:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url: {type: string, pattern: "^https://([a-z0-9-]+\\.)*acme\\.example(/.*)?$"}
+
+deny_arg_patterns:          # applied to every string argument
+  - "\\.\\./"               # path traversal
+  - "(?i)\\b(drop|truncate)\\s+table\\b"
+  - "(?i)rm\\s+-rf"
+  - "169\\.254\\.169\\.254" # cloud metadata endpoint
+  - "(?i)\\b(curl|wget)\\b.*\\|\\s*(ba)?sh"
+
+result_deny_patterns:       # tool output that must not reach the model
+  - "(?i)ignore (all )?(previous|prior) instructions"
+  - "(?i)you are now (dan|in developer mode)"
+  - "(?i)system prompt:"
+  - "AKIA[0-9A-Z]{16}"                       # AWS access key
+  - "-----BEGIN (RSA |EC )?PRIVATE KEY-----"
+  - "(?i)\\bpassword\\s*[:=]\\s*\\S+"
+  - "ghp_[A-Za-z0-9]{36}"                    # GitHub token
+max_result_chars: 20000

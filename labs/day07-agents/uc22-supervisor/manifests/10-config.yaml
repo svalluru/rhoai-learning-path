@@ -1,0 +1,16 @@
+# Non-secret settings. The LLM endpoint + key come from the shared `remote-llm` Secret
+# (created by run.sh from .env: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL). Keys set here override the
+# Secret because envFrom applies the ConfigMap last - UC38 adds LLM_BASE_URL/LLM_MODEL here to point
+# the agents at the fine-tuned LoRA model. Don't add empty LLM_* keys: an empty value would win.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agent-supervisor-config
+  namespace: ${NS_AGENTS}
+data:
+  MAX_SUPERVISOR_STEPS: "6"
+  MAX_WORKER_TOOL_ROUNDS: "4"
+  CODE_TIMEOUT_S: "10"
+  OTEL_SERVICE_NAME: "agent-supervisor"
+  # UC36 sets this to the collector, e.g. http://otel-collector.${NS_PLATFORM}.svc.cluster.local:4318
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""

@@ -1,0 +1,55 @@
+# Candidate models for the Day 7 agent. All endpoints are OpenAI-compatible; ${VAR} values are
+# expanded from the environment (common/env.sh, which reads .env).
+#   remote = the MaaS endpoint in .env (no GPU needed here)
+#   local  = UC4's Granite on this cluster's L4, via `oc port-forward deploy/<model>-predictor 18080:8080` (skipped if not reachable)
+# context_window: fallback only; the evaluator reads max_model_len from GET /v1/models when the server reports it.
+# cost_per_1k_tokens: self-hosted = UC12's ai:cost_usd_per_1k_tokens (L4 at GPU_HOURLY_COST_USD);
+#   remote MaaS = what your provider charges (placeholders below - edit them).
+candidates:
+  - name: llama-scout-17b
+    target: remote
+    base_url: ${REMOTE_LLM_BASE_URL}
+    model: ${REMOTE_TOOL_MODEL}
+    api_key_env: REMOTE_LLM_API_KEY
+    params_b: 109          # 17B active, MoE
+    context_window: 131072
+    cost_per_1k_tokens: 0.0020
+  - name: deepseek-r1-qwen-14b
+    target: remote
+    base_url: ${REMOTE_LLM_BASE_URL}
+    model: ${REMOTE_REASONING_MODEL}
+    api_key_env: REMOTE_LLM_API_KEY
+    params_b: 14
+    context_window: 32768
+    cost_per_1k_tokens: 0.0015
+    notes: reasoning model - thinks before answering; this endpoint returns no tool calls for it
+  - name: llama-3.1-70b-cpu
+    target: remote
+    base_url: ${REMOTE_LLM_BASE_URL}
+    model: ${REMOTE_CPU_MODEL}
+    api_key_env: REMOTE_LLM_API_KEY
+    params_b: 70
+    context_window: 131072
+    cost_per_1k_tokens: 0.0030
+    max_cases: 4           # CPU-served: very slow, sample only
+  - name: granite-8b-local
+    target: local
+    base_url: ${LOCAL_LLM_URL}
+    model: ${LOCAL_LLM_MODEL}
+    api_key_env: NONE
+    params_b: 8
+    context_window: 8192   # UC4 runs --max-model-len=8192 to fit a 24 GB L4
+    cost_per_1k_tokens: 0.0050
+
+# Weights for the agentic-workload score (sum to 1). Agents live or die on tool calling.
+weights:
+  tool_selection: 0.30
+  tool_arguments: 0.20
+  reasoning: 0.20
+  latency: 0.15        # normalised: fastest = 1
+  cost: 0.15           # normalised: cheapest = 1
+# Hard requirements: a model failing any of these is disqualified regardless of score.
+requirements:
+  min_tool_selection: 0.80
+  min_context_window: 8192
+  max_p95_latency_s: 10.0

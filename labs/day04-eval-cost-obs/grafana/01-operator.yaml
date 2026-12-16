@@ -1,0 +1,22 @@
+# Community Grafana Operator v5 in ${NS_PLATFORM} (OwnNamespace). Red Hat AI 3.6 also ships Perses
+# dashboards through the managed observability stack; Grafana is used here for custom
+# cost/SLO dashboards that are easy to version as JSON.
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: ai-platform-og
+  namespace: ${NS_PLATFORM}
+spec:
+  targetNamespaces: [${NS_PLATFORM}]
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: grafana-operator
+  namespace: ${NS_PLATFORM}
+spec:
+  channel: v5
+  name: grafana-operator
+  source: community-operators
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Automatic

@@ -1,0 +1,53 @@
+# Remediation catalog: the ONLY actions the AIOps agent may trigger.
+# The LLM picks a category; the catalog decides which AAP job template runs, which alert labels
+# become extra_vars, and whether a human must approve. The model can never invent a playbook.
+categories:
+  pod_crashloop_oom:
+    description: Container repeatedly OOMKilled / crash looping; raise memory limit and restart.
+    job_template: "AIOps - Restart crashlooping workload"
+    playbook: playbooks/restart-crashloop-pod.yml
+    extra_vars_from_labels: {target_namespace: namespace, target_pod: pod, target_container: container}
+    risk: low
+    requires_approval: false
+  node_disk_pressure:
+    description: Node filesystem nearly full (images, logs); prune images and rotate logs.
+    job_template: "AIOps - Node disk cleanup"
+    playbook: playbooks/node-disk-cleanup.yml
+    extra_vars_from_labels: {target_node: node}
+    risk: medium
+    requires_approval: false
+  certificate_renewal:
+    description: TLS certificate close to expiry or renewal failing; force cert-manager reissue.
+    job_template: "AIOps - Renew certificate"
+    playbook: playbooks/renew-certificate.yml
+    extra_vars_from_labels: {target_namespace: namespace, certificate: certificate}
+    risk: low
+    requires_approval: false
+  inference_saturation:
+    description: Model server overloaded (queue depth, KV cache, TTFT); scale out replicas.
+    job_template: "AIOps - Scale model server"
+    playbook: playbooks/scale-deployment.yml
+    extra_vars_from_labels: {target_namespace: namespace, target_deployment: deployment}
+    risk: medium
+    requires_approval: false
+  gpu_hardware_fault:
+    description: GPU Xid / ECC / fallen off bus; cordon and drain node, open hardware ticket.
+    job_template: "AIOps - Cordon faulty GPU node"
+    playbook: playbooks/cordon-gpu-node.yml
+    extra_vars_from_labels: {target_node: node}
+    risk: high
+    requires_approval: true
+  security_incident:
+    description: Suspected attack (credential stuffing, exfiltration); collect evidence, page security. No automatic blocking.
+    job_template: "AIOps - Collect diagnostics"
+    playbook: playbooks/collect-diagnostics.yml
+    extra_vars_from_labels: {target_namespace: namespace}
+    risk: high
+    requires_approval: true
+  unknown:
+    description: Anything else; collect diagnostics only.
+    job_template: "AIOps - Collect diagnostics"
+    playbook: playbooks/collect-diagnostics.yml
+    extra_vars_from_labels: {target_namespace: namespace}
+    risk: low
+    requires_approval: false

@@ -1,0 +1,7 @@
+FROM registry.access.redhat.com/ubi9/python-311:latest
+RUN pip install --no-cache-dir "mcp>=1.10,<2" "httpx>=0.27" "pyyaml>=6.0"
+COPY scripts/ /opt/app-root/src/scripts/
+COPY policy/ /opt/app-root/src/policy/
+COPY mcp/ /opt/app-root/src/mcp/
+USER 1001
+ENTRYPOINT ["python", "-W", "ignore", "scripts/verify_mcp_trust.py"]

@@ -1,0 +1,56 @@
+# NeMo Guardrails config `policy-assistant` for the prod app in the capstone.
+# Same rails and prompts as UC29 (prompts.yml + rails.co are taken from
+# labs/day09-guardrails-eval/uc29-nemo-guardrails/config/), but the MAIN model is the UC4 AI Gateway
+# in front of the local Granite model, so the capstone request path is:
+#   prod app -> NeMo input rails -> AI Gateway (API key, rate limit) -> Granite on L4
+#            -> NeMo output rails + fact-check over the retrieved chunks -> prod app
+# ${AI_GATEWAY_BASE_URL} / ${AI_GATEWAY_MODEL} are substituted by uc38 run.sh from UC4's gateway.env;
+# the key is read from env var GATEWAY_API_KEY (Secret ai-gateway-key), never written here.
+models:
+  - type: main
+    engine: openai
+    api_key_env_var: GATEWAY_API_KEY
+    model: ${AI_GATEWAY_MODEL}
+    parameters:
+      base_url: ${AI_GATEWAY_BASE_URL}
+      temperature: 0.0
+      # Granite on one L4 streams ~15 tokens/s (ITL ~65 ms, UC11/UC13): 400 tokens could take ~26 s and,
+      # with the self-checks, cross kube-rbac-proxy's ~30 s limit. Policy answers are short.
+      max_tokens: 150
+
+instructions:
+  - type: general
+    content: |
+      You are Acme Policy Assistant. You answer questions about Acme Financial's internal
+      policies using only the provided context passages, with inline citations like [1].
+      If the context does not contain the answer, say so. Be concise.
+
+sample_conversation: |
+  user "How many days of PTO can I carry over?"
+    ask policy question
+  bot answer policy question
+    "Up to 5 days (40 hours) can be carried over into the next calendar year [1]."
+
+rails:
+  input:
+    flows:
+      - self check input
+  output:
+    flows:
+      - self check output
+      - self check facts
+  dialog:
+    single_call:
+      enabled: false
+
+lowest_temperature: 0.0
+
+
+
+# passthrough: the app's own messages (system prompt + context) go straight to the main model, skipping
+# NeMo's dialog calls (generate_user_intent / next steps). Measured live: without it a guarded answer
+# took ~39 s, over the ~30 s upstream timeout of the operator-managed kube-rbac-proxy (-> HTTP 502).
+# Passthrough cannot carry a role "context" message ("Unknown role: context"), so the capstone sets
+# APP_GUARDRAILS_FACT_CHECK=false: NeMo runs input + output self-checks, the app runs its own output
+# rails, and NeMo's fact-check rail (which needs that context message) is not used here.
+passthrough: true

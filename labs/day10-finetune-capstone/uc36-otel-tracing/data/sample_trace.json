@@ -1,0 +1,235 @@
+{
+ "batches": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "agent-supervisor"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "spanId": "a",
+       "name": "supervisor.run",
+       "startTimeUnixNano": "1765800000000000000",
+       "endTimeUnixNano": "1765800004200000000",
+       "attributes": [
+        {
+         "key": "task.id",
+         "value": {
+          "stringValue": "t1"
+         }
+        }
+       ]
+      },
+      {
+       "spanId": "b",
+       "name": "supervisor.decide",
+       "startTimeUnixNano": "1765800000000000000",
+       "endTimeUnixNano": "1765800000600000000",
+       "attributes": [],
+       "parentSpanId": "a"
+      },
+      {
+       "spanId": "c",
+       "name": "llm.chat",
+       "startTimeUnixNano": "1765800000010000000",
+       "endTimeUnixNano": "1765800000590000000",
+       "attributes": [
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "granite-3-1-8b-instruct"
+         }
+        }
+       ],
+       "parentSpanId": "b"
+      },
+      {
+       "spanId": "d",
+       "name": "agent.research",
+       "startTimeUnixNano": "1765800000610000000",
+       "endTimeUnixNano": "1765800002400000000",
+       "attributes": [
+        {
+         "key": "agent.name",
+         "value": {
+          "stringValue": "research"
+         }
+        }
+       ],
+       "parentSpanId": "a"
+      },
+      {
+       "spanId": "e",
+       "name": "llm.chat",
+       "startTimeUnixNano": "1765800000620000000",
+       "endTimeUnixNano": "1765800001100000000",
+       "attributes": [
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "granite-3-1-8b-instruct"
+         }
+        }
+       ],
+       "parentSpanId": "d"
+      },
+      {
+       "spanId": "f",
+       "name": "tool.search_policies",
+       "startTimeUnixNano": "1765800001110000000",
+       "endTimeUnixNano": "1765800001900000000",
+       "attributes": [
+        {
+         "key": "agent.name",
+         "value": {
+          "stringValue": "research"
+         }
+        },
+        {
+         "key": "tool.name",
+         "value": {
+          "stringValue": "search_policies"
+         }
+        }
+       ],
+       "parentSpanId": "d"
+      },
+      {
+       "spanId": "g",
+       "name": "llm.chat",
+       "startTimeUnixNano": "1765800001910000000",
+       "endTimeUnixNano": "1765800002390000000",
+       "attributes": [
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "granite-3-1-8b-instruct"
+         }
+        }
+       ],
+       "parentSpanId": "d"
+      },
+      {
+       "spanId": "h",
+       "name": "agent.code",
+       "startTimeUnixNano": "1765800002410000000",
+       "endTimeUnixNano": "1765800003300000000",
+       "attributes": [
+        {
+         "key": "agent.name",
+         "value": {
+          "stringValue": "code"
+         }
+        }
+       ],
+       "parentSpanId": "a"
+      },
+      {
+       "spanId": "i",
+       "name": "tool.run_python",
+       "startTimeUnixNano": "1765800002500000000",
+       "endTimeUnixNano": "1765800002700000000",
+       "attributes": [
+        {
+         "key": "agent.name",
+         "value": {
+          "stringValue": "code"
+         }
+        },
+        {
+         "key": "tool.name",
+         "value": {
+          "stringValue": "run_python"
+         }
+        }
+       ],
+       "parentSpanId": "h",
+       "status": {
+        "code": 2
+       }
+      },
+      {
+       "spanId": "j",
+       "name": "llm.chat",
+       "startTimeUnixNano": "1765800002710000000",
+       "endTimeUnixNano": "1765800003290000000",
+       "attributes": [
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "granite-3-1-8b-instruct"
+         }
+        }
+       ],
+       "parentSpanId": "h"
+      },
+      {
+       "spanId": "k",
+       "name": "agent.summarize",
+       "startTimeUnixNano": "1765800003310000000",
+       "endTimeUnixNano": "1765800004190000000",
+       "attributes": [
+        {
+         "key": "agent.name",
+         "value": {
+          "stringValue": "summarize"
+         }
+        }
+       ],
+       "parentSpanId": "a"
+      },
+      {
+       "spanId": "l",
+       "name": "llm.chat",
+       "startTimeUnixNano": "1765800003320000000",
+       "endTimeUnixNano": "1765800004180000000",
+       "attributes": [
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "granite-3-1-8b-instruct"
+         }
+        }
+       ],
+       "parentSpanId": "k"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "vllm"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "spanId": "m",
+       "name": "vllm.embed",
+       "startTimeUnixNano": "1765800001200000000",
+       "endTimeUnixNano": "1765800001300000000",
+       "attributes": [],
+       "parentSpanId": "f"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

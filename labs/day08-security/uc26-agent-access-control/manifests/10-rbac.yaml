@@ -1,0 +1,32 @@
+# Kubernetes API access per agent (least privilege). Code and summarizer agents get nothing.
+# research: read only the ConfigMap holding the policy documents.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: agent-research-kb-reader, namespace: "${NS_AGENTS}"}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [policy-docs]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agent-research-kb-reader, namespace: "${NS_AGENTS}"}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: agent-research-kb-reader}
+subjects: [{kind: ServiceAccount, name: agent-research, namespace: "${NS_AGENTS}"}]
+---
+# aiops: read-only view of workloads in the model namespace (remediation itself runs in AAP
+# with its own identity, see UC24 manifests/30-aap-sa.yaml). Explicitly no secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: agent-aiops-observer, namespace: "${NS_MODELS}"}
+rules:
+  - apiGroups: ["", apps]
+    resources: [pods, pods/log, events, deployments, replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agent-aiops-observer, namespace: "${NS_MODELS}"}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: agent-aiops-observer}
+subjects: [{kind: ServiceAccount, name: agent-aiops, namespace: "${NS_AGENTS}"}]

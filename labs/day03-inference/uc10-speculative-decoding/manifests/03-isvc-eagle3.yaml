@@ -1,0 +1,33 @@
+# Target model + EAGLE-3 draft head on one L4 (target fp16 ~16 GB + draft head < 1 GB).
+# Trained mode: target = UC4's Granite modelcar, draft head from the PVC.
+# PREBUILT=1:   target = Qwen3-8B modelcar, draft head RedHatAI/Qwen3-8B-speculator.eagle3 from Hugging Face.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ${SPEC_TARGET_NAME}-eagle3
+  namespace: ${NS_MODELS}
+  labels: {opendatahub.io/dashboard: "true"}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+    volumes:
+      - name: speculator
+        persistentVolumeClaim: {claimName: speculators, readOnly: true}
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda
+      storageUri: ${SPEC_TARGET_URI}
+      args:
+        - --max-model-len=4096
+        - --gpu-memory-utilization=0.92
+        - '--speculative-config={"method": "eagle3", "model": "${SPECULATOR_MODEL}", "num_speculative_tokens": ${SPEC_TOKENS}}'
+      volumeMounts:
+        - {name: speculator, mountPath: /speculator}
+      resources:
+        requests: {cpu: "2", memory: 16Gi, nvidia.com/gpu: "1"}
+        limits: {cpu: "8", memory: 24Gi, nvidia.com/gpu: "1"}

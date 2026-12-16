@@ -1,0 +1,39 @@
+# In-cluster batch run: generates the corpus and summarises it via the llm-d endpoint.
+# Scripts come from ConfigMap batch-scripts (run.sh step). UC8 runs the same driver under Kueue in ${NS_BATCH}.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: batch-summarize
+  namespace: ${NS_MODELS}
+spec:
+  backoffLimit: 0
+  suspend: false
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: batch
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              pip install --quiet openai tenacity
+              python /scripts/generate_corpus.py --count ${BATCH_DOCS} --out /work/docs
+              python /scripts/batch_summarize.py --input /work/docs --output /work/out \
+                --concurrency ${BATCH_CONCURRENCY} --timeout 120 --retries 4
+              cat /work/out/summary.json
+          env:
+            - {name: LLM_BASE_URL, value: "${LLMD_URL}/v1"}
+            - {name: LLM_MODEL, value: "${LLMD_SERVED_NAME}"}
+            - {name: LLM_API_KEY, value: "not-needed"}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts}
+            - {name: work, mountPath: /work}
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+      volumes:
+        - name: scripts
+          configMap: {name: batch-scripts}
+        - name: work
+          emptyDir: {}

@@ -1,0 +1,14 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "CertificateExpiringSoon",
+    "severity": "warning",
+    "namespace": "ai-platform",
+    "certificate": "ai-gateway-tls"
+  },
+  "annotations": {
+    "summary": "Certificate ai-platform/ai-gateway-tls expires in 5 days",
+    "description": "cert-manager Certificate is not Ready; last renewal attempt failed with ACME rate limit error 3 days ago."
+  },
+  "startsAt": "2026-12-15T08:00:00Z"
+}

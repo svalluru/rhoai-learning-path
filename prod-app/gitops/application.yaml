@@ -1,0 +1,33 @@
+# Argo CD (OpenShift GitOps) Application for the production deployment.
+# Apply: oc apply -f prod-app/gitops/application.yaml   (after editing repoURL)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: policy-assistant
+  namespace: openshift-gitops
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/CHANGE-ME/rhoai-prod-app.git
+    targetRevision: main
+    path: prod-app/chart/policy-assistant
+    helm:
+      releaseName: policy-assistant
+      valueFiles: [values.yaml, values-prod.yaml]
+      parameters:
+        # The Tekton pipeline's last task updates this to the built commit SHA.
+        - {name: image.tag, value: "1.0.0"}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-prod
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=false, ServerSideApply=true]
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]   # owned by the HPA

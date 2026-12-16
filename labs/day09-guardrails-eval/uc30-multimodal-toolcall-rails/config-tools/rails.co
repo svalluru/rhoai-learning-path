@@ -1,0 +1,19 @@
+define bot refuse tool call
+  "That tool call was blocked by policy and was not executed."
+
+define bot refuse tool result
+  "A tool returned content that looks unsafe (possible injection or secret), so it was discarded."
+
+# VERIFY: `$tool_calls` is populated by NeMo when the main LLM returns tool calls (tool-calling
+# passthrough support, nemoguardrails >= 0.14). On older versions call tool_policy.py from the agent.
+define subflow check tool calls
+  $verdict = execute validate_tool_calls
+  if not $verdict
+    bot refuse tool call
+    stop
+
+define subflow check tool result
+  $clean = execute scan_tool_result
+  if not $clean
+    bot refuse tool result
+    stop

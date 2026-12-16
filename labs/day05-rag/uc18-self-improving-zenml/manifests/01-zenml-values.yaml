@@ -1,0 +1,22 @@
+# Helm values for the ZenML server (chart oci://public.ecr.aws/zenml/zenml, keys checked against
+# chart 0.99.0 with `helm show values`). Top-level key is `server:` (`zenml:` is deprecated in 0.99).
+server:
+  # SQLite on a PVC is fine for a lab; use MySQL for production.
+  database:
+    persistence:
+      enabled: true
+      size: 1Gi
+# OpenShift restricted-v2 assigns the UID/GID per namespace: the chart defaults (runAsUser 1000,
+# fsGroup 1000) are rejected, so null them. Helm merges maps, so `{}` would NOT remove them.
+podSecurityContext:
+  fsGroup: null
+  fsGroupChangePolicy: null
+  seccompProfile: {type: RuntimeDefault}
+securityContext:
+  runAsUser: null
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+resources:
+  requests: {cpu: 100m, memory: 512Mi}
+  limits: {cpu: "1", memory: 1Gi}

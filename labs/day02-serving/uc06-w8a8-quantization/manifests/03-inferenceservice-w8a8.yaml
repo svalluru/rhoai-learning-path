@@ -1,0 +1,29 @@
+# Quantized variant served next to the full-precision ${MODEL_NAME} from UC4.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ${MODEL_NAME}-w8a8
+  namespace: ${NS_MODELS}
+  labels:
+    opendatahub.io/dashboard: "true"
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda
+      # Your own quantized model on the PVC, or (PREBUILT=1) Red Hat's published W8A8 modelcar.
+      storageUri: ${W8A8_STORAGE_URI}
+      # INT8 W8A8 runs natively on the L4 (Ada, sm_89). ~8.5 GB of weights leaves far more KV cache
+      # than the fp16 model on the same GPU - compare 'GPU KV cache size' in both pods' logs.
+      args:
+        - --max-model-len=8192
+        - --gpu-memory-utilization=0.92
+      resources:
+        requests: {cpu: "4", memory: 16Gi, nvidia.com/gpu: "1"}
+        limits: {cpu: "8", memory: 24Gi, nvidia.com/gpu: "1"}

@@ -1,0 +1,102 @@
+# rhoai-addons: the operators later labs need on top of an existing OpenShift AI install.
+# RHOAI itself, NFD, the NVIDIA GPU operator, cert-manager, Authorino, Serverless and
+# Pipelines are already on the lab cluster and are NOT managed here.
+# Package names, channels, install modes and suggested namespaces were read from
+# `oc get packagemanifests -n openshift-marketplace` on the lab cluster (OCP 4.20, RHOAI 3.5.6).
+
+syncWaves:
+  namespaces: "-10"
+  operators: "-5"
+  operands: "0"
+
+# operatorGroup: all      -> create an AllNamespaces OperatorGroup in `namespace`
+#                own      -> create an OwnNamespace OperatorGroup
+#                existing -> namespace already has an OperatorGroup (e.g. openshift-operators)
+operators:
+  connectivityLink:          # Day 2 AI gateway: AuthPolicy, RateLimitPolicy, TokenRateLimitPolicy
+    enabled: true
+    name: rhcl-operator
+    # Installed next to the Authorino operator that RHOAI already put in openshift-operators,
+    # so OLM reuses it instead of creating a second, conflicting Authorino.
+    namespace: openshift-operators
+    operatorGroup: existing
+    # stable-1.4 (rhcl 1.4.5), not "stable": the stable channel tops out at rhcl 1.4.3, which pins
+    # authorino-operator to exactly 1.4.3, but RHOAI 3.5.6 already installed authorino 1.4.5 ->
+    # OLM ResolutionFailed (ConstraintsNotSatisfiable). Verified live on the lab cluster.
+    channel: stable-1.4
+    source: redhat-operators
+  kueue:                     # Day 3 UC8 batch queueing (DSC kueue must be Unmanaged)
+    enabled: true
+    name: kueue-operator
+    namespace: openshift-kueue-operator
+    operatorGroup: all
+    channel: stable-v1.5
+    source: redhat-operators
+  lws:                       # only needed for multi-node / data-parallel llm-d; off on SNO
+    enabled: false
+    name: leader-worker-set
+    namespace: openshift-lws-operator
+    operatorGroup: own
+    channel: stable-v1.1
+    source: redhat-operators
+  tempo:                     # Day 4 UC13 / Day 10 UC36 tracing backend
+    enabled: true
+    name: tempo-product
+    namespace: openshift-tempo-operator
+    operatorGroup: all
+    channel: stable
+    source: redhat-operators
+  opentelemetry:             # Day 10 UC36 collector
+    enabled: true
+    name: opentelemetry-product
+    namespace: openshift-opentelemetry-operator
+    operatorGroup: all
+    channel: stable
+    source: redhat-operators
+  clusterObservability:      # Day 4 UC13 (RHOAI observability stack builds on COO)
+    enabled: true
+    name: cluster-observability-operator
+    namespace: openshift-cluster-observability-operator
+    operatorGroup: all
+    channel: stable
+    source: redhat-operators
+  securityProfiles:          # Day 8 UC25 SeccompProfile CRs
+    enabled: true
+    name: security-profiles-operator
+    namespace: openshift-security-profiles
+    operatorGroup: own
+    channel: release-alpha-rhel-8
+    source: redhat-operators
+  oadp:                      # Day 1 UC3 backups (needs an S3 bucket) - opt in
+    enabled: false
+    name: redhat-oadp-operator
+    namespace: openshift-adp
+    operatorGroup: own
+    channel: stable
+    source: redhat-operators
+  logging:                   # Day 10 UC37 log shipping (needs object storage for Loki) - opt in
+    enabled: false
+    name: cluster-logging
+    namespace: openshift-logging
+    operatorGroup: own
+    channel: stable-6.6
+    source: redhat-operators
+  loki:
+    enabled: false
+    name: loki-operator
+    namespace: openshift-operators-redhat
+    operatorGroup: all
+    channel: stable-6.6
+    source: redhat-operators
+
+# Operand CRs (created after their operator; shapes taken from each CSV's alm-examples).
+operands:
+  kueue:
+    enabled: true
+    # Job-style workloads only. Pod/Deployment integrations are left out on purpose: in a namespace
+    # labelled kueue.openshift.io/managed=true they would put model-serving pods under Kueue too.
+    frameworks: [BatchJob, RayJob, RayCluster, PyTorchJob, JobSet]
+  lws: true
+  kuadrant:
+    enabled: true
+    namespace: kuadrant-system

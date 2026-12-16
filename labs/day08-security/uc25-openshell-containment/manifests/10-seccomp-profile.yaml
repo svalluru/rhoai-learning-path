@@ -1,0 +1,54 @@
+# Requires the Security Profiles Operator (OperatorHub: "Security Profiles Operator").
+# SPO 1.0 writes this to /var/lib/kubelet/seccomp/operator/agent-hardened.json (flat layout, no namespace dir;
+# check `oc get seccompprofile agent-hardened -o jsonpath={.status.localhostProfile}`). Verified live.
+# Starts from "allow" and explicitly denies the syscalls used for container escapes and kernel
+# attack surface that RuntimeDefault still permits (ptrace, userfaultfd, personality, ...).
+apiVersion: security-profiles-operator.x-k8s.io/v1beta1
+kind: SeccompProfile
+metadata:
+  name: agent-hardened
+  namespace: ${NS_SANDBOX}
+spec:
+  defaultAction: SCMP_ACT_ALLOW
+  architectures: [SCMP_ARCH_X86_64, SCMP_ARCH_AARCH64]
+  syscalls:
+    - action: SCMP_ACT_ERRNO
+      errnoRet: 1   # EPERM
+      names:
+        - mount
+        - umount2
+        - move_mount
+        - fsopen
+        - fsmount
+        - open_tree
+        - pivot_root
+        - chroot
+        - unshare
+        - setns
+        - ptrace
+        - process_vm_readv
+        - process_vm_writev
+        - kcmp
+        - keyctl
+        - add_key
+        - request_key
+        - bpf
+        - perf_event_open
+        - userfaultfd
+        - personality
+        - kexec_load
+        - kexec_file_load
+        - init_module
+        - finit_module
+        - delete_module
+        - open_by_handle_at
+        - name_to_handle_at
+        - swapon
+        - swapoff
+        - reboot
+        - acct
+        - quotactl
+        - lookup_dcookie
+        - io_uring_setup
+        - io_uring_enter
+        - io_uring_register

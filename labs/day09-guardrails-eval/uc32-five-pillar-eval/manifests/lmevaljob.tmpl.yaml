@@ -1,0 +1,35 @@
+# Template rendered by scripts/render_jobs.py (one LMEvalJob per model x pillar).
+# Schema confirmed against trustyai-service-operator api/lmes/v1alpha1. Placeholders here are
+# filled by the renderer (string.Template), not by apply_tpl.
+apiVersion: trustyai.opendatahub.io/v1alpha1
+kind: LMEvalJob
+metadata:
+  name: ${job_name}
+  namespace: ${namespace}
+  labels:
+    rhoai-labs/eval-suite: five-pillars
+    rhoai-labs/model: ${model_label}
+    rhoai-labs/pillar: ${pillar}
+    rhoai-labs/run: "${run_id}"
+spec:
+  model: local-completions
+  allowOnline: true            # dataset + tokenizer download from HF Hub
+  allowCodeExecution: false
+  logSamples: false
+  batchSize: "${batch_size}"
+  limit: "${limit}"
+  numFewShot: ${num_fewshot}
+  taskList:
+    taskNames: ${task_names}
+  modelArgs:
+    - {name: model, value: "${model_name}"}
+    - {name: base_url, value: "${base_url}/completions"}
+    - {name: num_concurrent, value: "4"}
+    - {name: max_retries, value: "3"}
+    - {name: tokenized_requests, value: "False"}
+    - {name: tokenizer, value: "${tokenizer}"}
+  pod:
+    container:
+      resources:
+        requests: {cpu: "1", memory: 4Gi}
+        limits: {cpu: "2", memory: 8Gi}

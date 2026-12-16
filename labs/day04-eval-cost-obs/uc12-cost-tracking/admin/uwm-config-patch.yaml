@@ -1,0 +1,18 @@
+# ADMIN STEP (cluster-scoped change; ask your platform team).
+# Lets PrometheusRules in ai-platform aggregate metrics across namespaces. Merge into the
+# existing ConfigMap - do not overwrite other settings:
+#   oc -n openshift-user-workload-monitoring edit configmap user-workload-monitoring-config
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-workload-monitoring-config
+  namespace: openshift-user-workload-monitoring
+data:
+  config.yaml: |
+    namespacesWithoutLabelEnforcement:
+      - ai-platform
+    prometheus:
+      retention: 15d          # default 24h is too short for cost trends; size storage accordingly
+      volumeClaimTemplate:
+        spec:
+          resources: {requests: {storage: 50Gi}}

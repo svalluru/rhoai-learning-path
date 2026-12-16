@@ -1,0 +1,31 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ${MODEL_NAME}
+  namespace: ${NS_MODELS}
+  labels:
+    opendatahub.io/dashboard: "true"
+  annotations:
+    openshift.io/display-name: ${MODEL_NAME}
+    serving.kserve.io/deploymentMode: RawDeployment
+    security.opendatahub.io/enable-auth: "false"   # auth is enforced at the AI Gateway instead
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda
+      storageUri: ${MODEL_URI}
+      # Sized for one NVIDIA L4 (24 GB): 8B fp16 weights ~16.3 GB, leaving ~4 GB KV cache at 0.92
+      # (~3 concurrent 8k-token sequences).
+      args:
+        - --max-model-len=8192
+        - --gpu-memory-utilization=0.92
+        - --enable-auto-tool-choice
+        - --tool-call-parser=granite
+      resources:
+        requests: {cpu: "2", memory: 16Gi, nvidia.com/gpu: "1"}
+        limits: {cpu: "8", memory: 24Gi, nvidia.com/gpu: "1"}

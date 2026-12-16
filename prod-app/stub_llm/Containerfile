@@ -1,0 +1,6 @@
+FROM registry.access.redhat.com/ubi9/python-311:latest
+RUN pip install --no-cache-dir fastapi==0.168.1 uvicorn==0.57.0
+COPY prod-app/stub_llm ./stub_llm
+USER 1001
+EXPOSE 8001
+CMD ["uvicorn", "stub_llm.server:app", "--host", "0.0.0.0", "--port", "8001"]

@@ -1,0 +1,11 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: llm-inference
+  namespace: ${NS_PLATFORM}
+spec:
+  instanceSelector:
+    matchLabels: {dashboards: grafana-ai}
+  configMapRef:
+    name: llm-inference-dashboard
+    key: dashboard.json

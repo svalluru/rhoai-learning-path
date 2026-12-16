@@ -1,0 +1,94 @@
+# An AI workload worth protecting, with no GPU cost:
+#  - model-store PVC: model artifacts / adapters / eval data (here a marker + a small manifest)
+#  - an InferenceService definition kept stopped (serving.kserve.io/stop), as a tenant would
+#    keep a model configured but scaled off; restoring it restores the serving config
+#  - a tiny Deployment reading the store (shows workload + data restore together)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-store
+  namespace: ${TENANT_NS}
+  labels: {app: ${WORKLOAD_APP}}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-model-store
+  namespace: ${TENANT_NS}
+  labels: {app: ${WORKLOAD_APP}}
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels: {app: ${WORKLOAD_APP}}
+    spec:
+      restartPolicy: OnFailure
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: seed
+          image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              mkdir -p /models/acme-adapter
+              date -u +%Y-%m-%dT%H:%M:%SZ > /models/marker.txt
+              echo '{"name":"acme-adapter","base":"granite-3.1-2b-instruct","rank":16}' > /models/acme-adapter/adapter_config.json
+              ls -lR /models
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: store, mountPath: /models}]
+      volumes:
+        - name: store
+          persistentVolumeClaim: {claimName: model-store}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-store-browser
+  namespace: ${TENANT_NS}
+  labels: {app: ${WORKLOAD_APP}}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ${WORKLOAD_APP}, component: browser}
+  template:
+    metadata:
+      labels: {app: ${WORKLOAD_APP}, component: browser}
+    spec:
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: browser
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          command: ["python", "-m", "http.server", "8080", "--directory", "/models"]
+          ports: [{containerPort: 8080}]
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: store, mountPath: /models, readOnly: true}]
+      volumes:
+        - name: store
+          persistentVolumeClaim: {claimName: model-store}
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: acme-model
+  namespace: ${TENANT_NS}
+  labels: {app: ${WORKLOAD_APP}}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+    serving.kserve.io/stop: "true"          # configured but not running: no GPU used
+    openshift.io/display-name: acme-model (stopped)
+spec:
+  predictor:
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cuda-runtime
+      storageUri: ${MODEL_URI}
+      resources:
+        requests: {nvidia.com/gpu: "1"}
+        limits: {nvidia.com/gpu: "1"}

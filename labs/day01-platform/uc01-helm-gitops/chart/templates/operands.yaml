@@ -1,0 +1,51 @@
+{{- $w := .Values.syncWaves.operands }}
+{{- if and .Values.operators.kueue.enabled .Values.operands.kueue.enabled }}
+---
+apiVersion: kueue.openshift.io/v1
+kind: Kueue
+metadata:
+  name: cluster
+  annotations:
+    {{- include "rhoai.crAnnotations" $w | nindent 4 }}
+spec:
+  managementState: Managed
+  config:
+    integrations:
+      frameworks:
+        {{- toYaml .Values.operands.kueue.frameworks | nindent 8 }}
+{{- end }}
+{{- if and .Values.operators.lws.enabled .Values.operands.lws }}
+---
+apiVersion: operator.openshift.io/v1
+kind: LeaderWorkerSetOperator
+metadata:
+  name: cluster
+  annotations:
+    {{- include "rhoai.crAnnotations" $w | nindent 4 }}
+spec:
+  managementState: Managed
+  logLevel: Normal
+  operatorLogLevel: Normal
+{{- end }}
+{{- if and .Values.operators.connectivityLink.enabled .Values.operands.kuadrant.enabled }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.operands.kuadrant.namespace }}
+  labels:
+    {{- include "rhoai.labels" $ | nindent 4 }}
+  annotations:
+    {{- include "rhoai.wave" .Values.syncWaves.namespaces | nindent 4 }}
+---
+# Kuadrant attaches to Gateway API Gateways. On OCP 4.20 the Gateways come from the built-in
+# OpenShift gateway controller (openshift-ingress); RHOAI already created two of them.
+apiVersion: kuadrant.io/v1beta1
+kind: Kuadrant
+metadata:
+  name: kuadrant
+  namespace: {{ .Values.operands.kuadrant.namespace }}
+  annotations:
+    {{- include "rhoai.crAnnotations" $w | nindent 4 }}
+spec: {}
+{{- end }}

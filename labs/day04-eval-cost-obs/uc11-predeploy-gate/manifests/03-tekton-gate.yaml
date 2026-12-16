@@ -1,0 +1,48 @@
+# Tekton pipeline that runs the gate on every model promotion (OpenShift Pipelines required).
+# Trigger:  tkn pipeline start predeploy-gate -n ${NS_EVAL} -p model=<name> -p base-url=<url> --showlog
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: llm-gate
+  namespace: ${NS_EVAL}
+spec:
+  params:
+    - {name: git-url, default: "${GIT_REPO_URL}"}
+    - {name: git-revision, default: "${GIT_REVISION}"}
+    - {name: model}
+    - {name: base-url}
+  results:
+    - {name: verdict, description: PASS or FAIL}
+  steps:
+    - name: gate
+      image: registry.access.redhat.com/ubi9/python-311:latest
+      env:
+        - {name: LLM_MODEL, value: $(params.model)}
+        - {name: LLM_BASE_URL, value: $(params.base-url)}
+        - name: LLM_API_KEY
+          valueFrom: {secretKeyRef: {name: llm-api-key, key: api-key, optional: true}}
+      script: |
+        #!/bin/bash
+        set -e
+        git clone --depth 1 --branch "$(params.git-revision)" "$(params.git-url)" /tmp/repo && cd /tmp/repo
+        pip install -q openai pyyaml
+        UC=labs/day04-eval-cost-obs/uc11-predeploy-gate
+        python $UC/scripts/accuracy_eval.py
+        python $UC/scripts/latency_probe.py
+        if python $UC/scripts/gate.py; then echo -n PASS > $(results.verdict.path); else echo -n FAIL > $(results.verdict.path); exit 1; fi
+---
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: predeploy-gate
+  namespace: ${NS_EVAL}
+spec:
+  params:
+    - {name: model, default: "${MODEL_NAME}"}
+    - {name: base-url, default: "${LLM_BASE_URL}"}
+  tasks:
+    - name: gate
+      taskRef: {name: llm-gate}
+      params:
+        - {name: model, value: $(params.model)}
+        - {name: base-url, value: $(params.base-url)}

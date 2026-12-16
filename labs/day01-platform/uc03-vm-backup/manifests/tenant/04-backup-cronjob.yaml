@@ -1,0 +1,38 @@
+# Tenant-owned schedule: a CronJob that creates a NonAdminBackup every 6 hours using the
+# tenant's own ServiceAccount. Keeps scheduling inside the tenant's RBAC boundary.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-every-6h
+  namespace: ${TENANT_NS}
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: backup-scheduler
+          restartPolicy: OnFailure
+          containers:
+            - name: create-nab
+              image: registry.redhat.io/openshift4/ose-cli:latest
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  cat <<YAML | oc apply -f -
+                  apiVersion: oadp.openshift.io/v1alpha1
+                  kind: NonAdminBackup
+                  metadata:
+                    name: ${WORKLOAD_APP}-$(date +%Y%m%d%H%M)
+                    namespace: ${TENANT_NS}
+                  spec:
+                    backupSpec:
+                      snapshotMoveData: true
+                      ttl: 72h0m0s
+                      labelSelector:
+                        matchLabels: {app: ${WORKLOAD_APP}}
+                  YAML

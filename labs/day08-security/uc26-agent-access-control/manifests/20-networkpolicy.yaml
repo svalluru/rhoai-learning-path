@@ -1,0 +1,29 @@
+# Network reach per agent role (pods labelled agent-role=<name>).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: agent-code-no-egress, namespace: "${NS_AGENTS}"}
+spec:
+  podSelector: {matchLabels: {agent-role: code}}
+  policyTypes: [Egress]
+  egress: []                     # nothing, not even DNS
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: agent-llm-and-data-egress, namespace: "${NS_AGENTS}"}
+spec:
+  podSelector:
+    matchExpressions: [{key: agent-role, operator: In, values: [research, summarizer, supervisor]}]
+  policyTypes: [Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshift-dns}}}]
+      ports: [{protocol: UDP, port: 5353}, {protocol: TCP, port: 5353}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: "${NS_MODELS}"}}}]
+      ports: [{protocol: TCP, port: 8080}, {protocol: TCP, port: 8443}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: "${NS_DATA}"}}}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: "${NS_PLATFORM}"}}}]
+      ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 8080}, {protocol: TCP, port: 4318}]  # gateway + OTLP (UC36)
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: "${NS_GUARDRAILS}"}}}]
+      ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 80}]                     # NeMo Guardrails (UC29)
+    # Remote MaaS model (.env VLLM_URL), pinned to the IP run.sh resolved. Re-run run.sh if it changes.
+    - to: [{ipBlock: {cidr: "${REMOTE_LLM_IP}/32"}}]
+      ports: [{protocol: TCP, port: 443}]

@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-sandbox
+  namespace: ${NS_SANDBOX}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-sandbox
+  namespace: ${NS_SANDBOX}
+  labels: {app: agent-sandbox}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: agent-sandbox}}
+  template:
+    metadata:
+      labels: {app: agent-sandbox}
+      annotations:
+        openshift.io/required-scc: agent-sandbox   # fail admission instead of silently picking another SCC
+    spec:
+      serviceAccountName: agent-sandbox
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: Localhost
+          localhostProfile: operator/agent-hardened.json   # = SeccompProfile .status.localhostProfile (SPO 1.0)
+      containers:
+        - name: agent
+          # Code-executing agent workload. Swap for the UC22 image to contain the code agent itself.
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          command: ["sleep", "infinity"]
+          env:
+            - {name: ALLOWED_URL, value: "${LLM_BASE_URL}"}
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: tests, mountPath: /tests, readOnly: true}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tests
+          configMap: {name: breakout-tests}

@@ -1,0 +1,41 @@
+# FALLBACK embedding server if vLLM CPU will not start on this node (AVX2-only CPU).
+# Hugging Face Text Embeddings Inference (CPU build, community image, not Red Hat supported).
+# Same in-cluster URL as the InferenceService: a headless Service named granite-embedding-predictor,
+# so EMBED_BASE_URL (port 8080) keeps working; from the laptop use `oc port-forward deploy/granite-embedding-tei 18081:8080`.
+# Delete the InferenceService first:  oc delete inferenceservice granite-embedding -n ${NS_MODELS}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: granite-embedding-tei
+  namespace: ${NS_MODELS}
+  labels: {app: granite-embedding-tei}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: granite-embedding-tei}}
+  template:
+    metadata:
+      labels: {app: granite-embedding-tei}
+    spec:
+      containers:
+        - name: tei
+          image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.6
+          args: ["--model-id", "${EMBEDDING_MODEL}", "--port", "8080", "--huggingface-hub-cache", "/data"]
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe: {httpGet: {path: /health, port: http}, initialDelaySeconds: 20, periodSeconds: 10}
+          resources:
+            requests: {cpu: "2", memory: 2Gi}
+            limits: {cpu: "4", memory: 4Gi}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: granite-embedding-predictor
+  namespace: ${NS_MODELS}
+spec:
+  clusterIP: None
+  selector: {app: granite-embedding-tei}
+  ports: [{name: http, port: 80, targetPort: 8080}]

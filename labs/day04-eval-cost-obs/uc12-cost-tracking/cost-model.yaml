@@ -1,0 +1,19 @@
+# Cost model used by scripts/cost_report.py (and mirrored as constants in the recording rules).
+gpu_hourly_usd:            # on-demand list price or your internal chargeback rate
+  default: 2.50
+  nvidia-l4: 0.80
+  nvidia-a10g: 1.20
+  nvidia-l40s: 1.90
+  nvidia-a100-80gb: 3.70
+  nvidia-h100-80gb: 6.50
+cpu_core_hourly_usd: 0.04  # CPU-only serving / embedding pods
+memory_gib_hourly_usd: 0.005
+# Attribution: namespace -> team and workload type. Unmapped namespaces show as "unallocated".
+namespaces:
+  ai-models:     {team: platform-ai, workload: interactive}
+  ai-agents:     {team: agents, workload: agentic}
+  ai-data:       {team: knowledge, workload: rag}
+  ai-eval:       {team: platform-ai, workload: evaluation}
+  ai-training:   {team: data-science, workload: training}
+  ai-prod:       {team: customer-apps, workload: interactive}
+  batch-jobs:    {team: analytics, workload: batch}

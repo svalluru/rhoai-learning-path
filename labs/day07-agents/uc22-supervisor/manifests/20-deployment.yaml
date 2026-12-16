@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-supervisor
+  namespace: ${NS_AGENTS}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-supervisor
+  namespace: ${NS_AGENTS}
+  labels: {app: agent-supervisor, app.kubernetes.io/part-of: rhoai-labs}
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"agent-supervisor:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"supervisor\")].image"}]'
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: agent-supervisor}}
+  template:
+    metadata:
+      # agent-role selects the UC26 egress NetworkPolicy (LLM, data, OTLP only).
+      labels: {app: agent-supervisor, agent-role: supervisor}
+    spec:
+      serviceAccountName: agent-supervisor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: supervisor
+          image: image-registry.openshift-image-registry.svc:5000/${NS_AGENTS}/agent-supervisor:latest
+          ports: [{containerPort: 8080, name: http}]
+          envFrom:
+            - secretRef: {name: remote-llm}                  # LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
+            - configMapRef: {name: agent-supervisor-config}  # applied last: overrides the Secret
+          env:
+            - {name: TMPDIR, value: /tmp}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}

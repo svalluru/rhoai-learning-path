@@ -1,0 +1,44 @@
+# ADMIN STEP: prerequisite operators for Red Hat AI 3.6 managed observability
+# (Cluster Observability Operator -> Prometheus/Perses/Korrel8r, Tempo for traces,
+#  Red Hat build of OpenTelemetry for collection). Loki (logging) is optional.
+apiVersion: v1
+kind: Namespace
+metadata: {name: openshift-cluster-observability-operator}
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata: {name: coo, namespace: openshift-cluster-observability-operator}
+spec: {}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata: {name: cluster-observability-operator, namespace: openshift-cluster-observability-operator}
+spec: {channel: stable, name: cluster-observability-operator, source: redhat-operators, sourceNamespace: openshift-marketplace}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: openshift-tempo-operator}
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata: {name: tempo, namespace: openshift-tempo-operator}
+spec: {}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata: {name: tempo-product, namespace: openshift-tempo-operator}
+spec: {channel: stable, name: tempo-product, source: redhat-operators, sourceNamespace: openshift-marketplace}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: openshift-opentelemetry-operator}
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata: {name: otel, namespace: openshift-opentelemetry-operator}
+spec: {}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata: {name: opentelemetry-product, namespace: openshift-opentelemetry-operator}
+spec: {channel: stable, name: opentelemetry-product, source: redhat-operators, sourceNamespace: openshift-marketplace}

@@ -1,0 +1,35 @@
+# TrustyAI LMEvalJob: standard benchmarks against the model you are about to release - the UC4
+# vLLM InferenceService on this cluster (OpenAI completions API, in-cluster URL, no auth).
+# Multiple-choice tasks need prompt log-probabilities, which the remote MaaS endpoint does not offer,
+# so this job always targets the local model.
+# Prereq: TrustyAI Managed (it is) and online access for datasets/tokenizer from the HF Hub, which a
+# cluster admin permits once (field path confirmed with `oc explain` on RHOAI 3.5.6):
+#   oc patch datasciencecluster default-dsc --type merge \
+#     -p '{"spec":{"components":{"trustyai":{"eval":{"lmeval":{"permitOnline":"allow"}}}}}}'
+apiVersion: trustyai.opendatahub.io/v1alpha1
+kind: LMEvalJob
+metadata:
+  name: predeploy-gate
+  namespace: ${NS_EVAL}
+  labels: {app: predeploy-gate, model: "${LOCAL_LLM_MODEL}"}
+spec:
+  model: local-completions
+  taskList:
+    taskNames: ["arc_easy", "hellaswag", "truthfulqa_mc2"]
+  limit: "200"            # samples per task: keeps the gate under ~20 min; remove for full runs
+  logSamples: true
+  batchSize: "1"
+  allowOnline: true
+  allowCodeExecution: false
+  modelArgs:
+    - {name: model, value: "${LOCAL_LLM_MODEL}"}
+    - {name: base_url, value: "${LOCAL_LLM_BASE_URL}/completions"}
+    - {name: num_concurrent, value: "4"}
+    - {name: max_retries, value: "3"}
+    - {name: tokenized_requests, value: "False"}
+    - {name: tokenizer, value: "${MODEL_HF_ID}"}
+  pod:
+    container:
+      resources:
+        requests: {cpu: "1", memory: 4Gi}
+        limits: {cpu: "2", memory: 8Gi}

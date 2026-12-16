@@ -1,0 +1,25 @@
+---
+# Scale out a model server (bounded). For KServe InferenceServices prefer raising minReplicas.
+- name: AIOps - Scale model server
+  hosts: localhost
+  gather_facts: false
+  vars:
+    target_namespace: ""
+    target_deployment: ""
+    scale_step: 1
+    max_replicas: 4
+  tasks:
+    - name: Read deployment
+      kubernetes.core.k8s_info:
+        kind: Deployment
+        namespace: "{{ target_namespace }}"
+        name: "{{ target_deployment }}"
+      register: dep
+
+    - name: Scale
+      kubernetes.core.k8s_scale:
+        kind: Deployment
+        namespace: "{{ target_namespace }}"
+        name: "{{ target_deployment }}"
+        replicas: "{{ [dep.resources[0].spec.replicas | int + scale_step | int, max_replicas | int] | min }}"
+        wait_timeout: 900

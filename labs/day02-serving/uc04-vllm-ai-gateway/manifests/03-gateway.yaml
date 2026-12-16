@@ -1,0 +1,32 @@
+# AI Gateway: a Gateway on OpenShift's built-in Gateway API controller (openshift.io/gateway-controller/v1,
+# the same controller RHOAI's own gateways use) + Connectivity Link policies.
+# On AWS the controller provisions an ELB and the ingress operator creates the DNS record for the listener
+# hostname - but ONLY for Gateways in openshift-ingress (verified live: a Gateway in ai-platform got an ELB
+# and Programmed=True but no DNSRecord, so its hostname fell through to the router's *.apps wildcard). TLS comes from a cert-manager Certificate
+# (03a-certificate.yaml) issued by the cluster's ACME ClusterIssuer, so clients can verify it.
+# RHOAI's GatewayClasses (data-science-gateway-class, openshift-ai-inference) are left alone.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: openshift-default
+spec:
+  controllerName: openshift.io/gateway-controller/v1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ${AI_GATEWAY_NAME}
+  namespace: ${AI_GATEWAY_NAMESPACE}
+spec:
+  gatewayClassName: openshift-default
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: ${AI_GATEWAY_HOST}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - {kind: Secret, name: ai-gateway-tls}
+      allowedRoutes:
+        namespaces: {from: All}

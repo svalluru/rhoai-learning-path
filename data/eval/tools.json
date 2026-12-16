@@ -1,0 +1,164 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "get_account_balance",
+   "description": "Get the current balance of a customer account.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "account_id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "transfer_funds",
+   "description": "Transfer money between two accounts.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "from_account": {
+      "type": "string"
+     },
+     "to_account": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "number"
+     },
+     "currency": {
+      "type": "string",
+      "enum": [
+       "USD",
+       "EUR",
+       "GBP"
+      ]
+     }
+    },
+    "required": [
+     "from_account",
+     "to_account",
+     "amount"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "block_card",
+   "description": "Block a payment card immediately, e.g. if lost or stolen.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "card_last4": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "lost",
+       "stolen",
+       "fraud",
+       "damaged"
+      ]
+     }
+    },
+    "required": [
+     "card_last4",
+     "reason"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "search_policy",
+   "description": "Search internal company policy documents.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "top_k": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "create_ticket",
+   "description": "Open a support ticket.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string",
+      "enum": [
+       "billing",
+       "technical",
+       "account_access",
+       "fraud",
+       "card_services"
+      ]
+     },
+     "summary": {
+      "type": "string"
+     },
+     "priority": {
+      "type": "string",
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ]
+     }
+    },
+    "required": [
+     "category",
+     "summary",
+     "priority"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_fx_rate",
+   "description": "Get the exchange rate between two currencies.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "base": {
+      "type": "string"
+     },
+     "quote": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "base",
+     "quote"
+    ]
+   }
+  }
+ }
+]

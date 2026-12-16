@@ -1,0 +1,17 @@
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: policy-assistant-ci-
+  namespace: ai-prod
+spec:
+  pipelineRef: {name: policy-assistant-ci}
+  taskRunTemplate: {serviceAccountName: pipeline}
+  params:
+    - {name: git-url, value: https://github.com/CHANGE-ME/rhoai-prod-app.git}
+    - {name: git-revision, value: main}
+  workspaces:
+    - name: source
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: {requests: {storage: 1Gi}}

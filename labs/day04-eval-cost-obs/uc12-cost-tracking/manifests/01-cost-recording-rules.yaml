@@ -1,0 +1,57 @@
+# Cost recording rules (evaluated by Thanos Ruler for user workload monitoring).
+# These rules aggregate across namespaces, so ${NS_PLATFORM} must be listed in
+# namespacesWithoutLabelEnforcement (admin/uwm-config-patch.yaml); otherwise each query is
+# silently restricted to ${NS_PLATFORM}'s own metrics.
+# GPU price constant comes from GPU_HOURLY_COST_USD in common/env.sh.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ai-cost
+  namespace: ${NS_PLATFORM}
+  labels: {app: ai-cost}
+spec:
+  groups:
+    - name: ai-cost.rules
+      interval: 1m
+      rules:
+        # GPUs requested by running pods, per namespace/pod.
+        - record: ai:gpu_allocated:sum
+          expr: |
+            sum by (namespace, pod) (
+              kube_pod_container_resource_requests{resource="nvidia_com_gpu"}
+              * on (namespace, pod) group_left() (kube_pod_status_phase{phase="Running"} == 1)
+            )
+        - record: ai:gpu_cost_usd_per_hour:sum
+          expr: sum by (namespace) (ai:gpu_allocated:sum) * ${GPU_HOURLY_COST_USD}
+        # Token throughput per model (vLLM exporter; KServe adds namespace/pod labels on scrape).
+        - record: ai:prompt_tokens_per_second:rate5m
+          expr: sum by (namespace, model_name) (rate(vllm:prompt_tokens_total[5m]))
+        - record: ai:generation_tokens_per_second:rate5m
+          expr: sum by (namespace, model_name) (rate(vllm:generation_tokens_total[5m]))
+        - record: ai:requests_per_second:rate5m
+          expr: sum by (namespace, model_name) (rate(vllm:request_success_total[5m]))
+        # Unit economics: what one hour of GPU spend buys.
+        - record: ai:cost_usd_per_1k_tokens
+          expr: |
+            ai:gpu_cost_usd_per_hour:sum
+            / on (namespace)
+            ((sum by (namespace) (ai:prompt_tokens_per_second:rate5m)
+              + sum by (namespace) (ai:generation_tokens_per_second:rate5m)) * 3.6 > 0)
+        - record: ai:cost_usd_per_request
+          expr: |
+            ai:gpu_cost_usd_per_hour:sum
+            / on (namespace) ((sum by (namespace) (ai:requests_per_second:rate5m)) * 3600 > 0)
+        # Idle spend: allocated GPUs whose utilisation is under 10% (DCGM exporter from GPU Operator).
+        - record: ai:gpu_idle_cost_usd_per_hour:sum
+          expr: |
+            count by (exported_namespace) (avg by (exported_namespace, exported_pod, gpu) (DCGM_FI_DEV_GPU_UTIL) < 10)
+            * ${GPU_HOURLY_COST_USD}
+    - name: ai-cost.alerts
+      rules:
+        - alert: AIGpuIdleSpend
+          expr: sum(ai:gpu_idle_cost_usd_per_hour:sum) > 10
+          for: 2h
+          labels: {severity: warning}
+          annotations:
+            summary: "More than $10/hour of allocated GPUs idle for 2h"
+            description: "Scale down or consolidate idle model servers (see ai:gpu_idle_cost_usd_per_hour:sum)."

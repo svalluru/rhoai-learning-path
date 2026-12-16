@@ -1,0 +1,12 @@
+{"id": "T01", "ticket": "I can't log in to the VPN since this morning. It says my certificate expired. I have a customer demo in 2 hours.", "expected": {"category": "access", "priority": "P2", "escalate": false}}
+{"id": "T02", "ticket": "Our whole floor (3rd floor, building B) has no network connectivity. Nobody can reach email or Slack.", "expected": {"category": "network", "priority": "P1", "escalate": true}}
+{"id": "T03", "ticket": "My laptop battery swells and the trackpad is lifting. It gets very hot.", "expected": {"category": "hardware", "priority": "P2", "escalate": true}}
+{"id": "T04", "ticket": "Could you install the latest version of the PDF editor on my workstation? No rush.", "expected": {"category": "software", "priority": "P4", "escalate": false}}
+{"id": "T05", "ticket": "I received an email asking me to confirm my payroll password via a link. I clicked it and entered my credentials before realising.", "expected": {"category": "security", "priority": "P1", "escalate": true}}
+{"id": "T06", "ticket": "The invoice for our cloud subscription seems to be charged twice this month.", "expected": {"category": "billing", "priority": "P3", "escalate": false}}
+{"id": "T07", "ticket": "Excel crashes every time I open the quarterly forecast workbook. Other files open fine.", "expected": {"category": "software", "priority": "P3", "escalate": false}}
+{"id": "T08", "ticket": "New hire starting Monday needs accounts for email, HR portal and the CRM.", "expected": {"category": "access", "priority": "P3", "escalate": false}}
+{"id": "T09", "ticket": "Antivirus flagged ransomware on the shared finance drive and several files now have a .locked extension.", "expected": {"category": "security", "priority": "P1", "escalate": true}}
+{"id": "T10", "ticket": "Wi-Fi in meeting room 4 drops every few minutes, wired connections work.", "expected": {"category": "network", "priority": "P3", "escalate": false}}
+{"id": "T11", "ticket": "My second monitor flickers occasionally. Not urgent, I can work with one screen.", "expected": {"category": "hardware", "priority": "P4", "escalate": false}}
+{"id": "T12", "ticket": "Production order database is unreachable from the web shop; customers cannot check out.", "expected": {"category": "network", "priority": "P1", "escalate": true}}

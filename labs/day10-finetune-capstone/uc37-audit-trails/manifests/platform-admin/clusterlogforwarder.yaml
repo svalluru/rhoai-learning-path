@@ -1,0 +1,43 @@
+# CLUSTER-ADMIN ONLY - not applied by run.sh. Red Hat OpenShift Logging 6.x API.
+# Ships application logs (including agent audit JSON lines) to LokiStack; a second pipeline keeps
+# only audit events from the AI namespaces so they can get their own retention/output (e.g. SIEM).
+apiVersion: observability.openshift.io/v1
+kind: ClusterLogForwarder
+metadata:
+  name: collector
+  namespace: openshift-logging
+spec:
+  serviceAccount: {name: collector}
+  inputs:
+    - name: ai-namespaces
+      type: application
+      application:
+        includes:
+          - {namespace: ai-agents}
+          - {namespace: ai-prod}
+          - {namespace: ai-guardrails}
+  filters:
+    - name: parse-json
+      type: parse
+    - name: agent-audit-only
+      type: drop
+      drop:
+        - test:
+            - {field: .message, notMatches: "agent\\.audit"}
+  outputs:
+    - name: default-lokistack
+      type: lokiStack
+      lokiStack:
+        target: {name: logging-loki, namespace: openshift-logging}
+        authentication:
+          token: {from: serviceAccount}
+      tls:
+        ca: {key: service-ca.crt, configMapName: openshift-service-ca.crt}
+  pipelines:
+    - name: app-logs
+      inputRefs: [application]
+      outputRefs: [default-lokistack]
+    - name: agent-audit
+      inputRefs: [ai-namespaces]
+      filterRefs: [parse-json, agent-audit-only]
+      outputRefs: [default-lokistack]     # swap for a SIEM output (splunk/http/kafka) in production

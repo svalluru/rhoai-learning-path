@@ -1,0 +1,41 @@
+---
+# Event-Driven Ansible: Alertmanager -> EDA.
+# Deterministic rules handle well-understood alerts directly; everything else goes to LLM triage
+# (AIOps agent), which picks a catalog remediation and launches the job template itself.
+- name: AIOps alert routing
+  hosts: all
+  sources:
+    - ansible.eda.alertmanager:
+        host: 0.0.0.0
+        port: 5000
+        data_alerts_path: alerts
+        data_host_path: ""
+  rules:
+    - name: Ignore resolved alerts
+      condition: event.alert.status == "resolved"
+      action:
+        debug:
+          msg: "resolved: {{ event.alert.labels.alertname }}"
+
+    - name: Known pattern - certificate expiring
+      condition: >-
+        event.alert.status == "firing" and event.alert.labels.alertname == "CertificateExpiringSoon"
+      action:
+        run_job_template:
+          name: "AIOps - Renew certificate"
+          organization: Default
+          job_args:
+            extra_vars:
+              target_namespace: "{{ event.alert.labels.namespace }}"
+              certificate: "{{ event.alert.labels.certificate }}"
+
+    - name: Everything else - LLM triage
+      condition: >-
+        event.alert.status == "firing" and event.alert.labels.alertname != "CertificateExpiringSoon"
+      action:
+        run_job_template:
+          name: "AIOps - AI triage"
+          organization: Default
+          job_args:
+            extra_vars:
+              alert: "{{ event.alert }}"

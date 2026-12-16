@@ -1,0 +1,68 @@
+# Inference SLO recording rules + alerts, evaluated in ${NS_MODELS} (vLLM metrics live there).
+# Metric names: vLLM V1 renamed some series; each rule ORs old/new names.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: inference-slo
+  namespace: ${NS_MODELS}
+spec:
+  groups:
+    - name: inference-slo.rules
+      interval: 30s
+      rules:
+        - record: model:ttft_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))
+        - record: model:itl_seconds:p95_5m
+          expr: |
+            histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:inter_token_latency_seconds_bucket[5m])))
+            or histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:time_per_output_token_seconds_bucket[5m])))
+        - record: model:e2e_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:e2e_request_latency_seconds_bucket[5m])))
+        - record: model:requests_waiting:max
+          expr: max by (model_name) (vllm:num_requests_waiting)
+        - record: model:kv_cache_usage:max
+          expr: max by (model_name) (vllm:kv_cache_usage_perc or vllm:gpu_cache_usage_perc)
+        - record: model:abort_ratio:rate5m
+          expr: |
+            sum by (model_name) (rate(vllm:request_success_total{finished_reason="abort"}[5m]))
+            / sum by (model_name) (rate(vllm:request_success_total[5m]))
+    - name: inference-slo.alerts
+      rules:
+        - alert: LLMTimeToFirstTokenHigh
+          expr: model:ttft_seconds:p95_5m > 2
+          for: 5m
+          labels: {severity: warning, slo: ttft}
+          annotations:
+            summary: "{{ $labels.model_name }} p95 TTFT {{ $value | humanizeDuration }} > 2s"
+            description: "Prefill is saturated or requests are queuing. Check queue depth and KV cache usage."
+        - alert: LLMInterTokenLatencyHigh
+          expr: model:itl_seconds:p95_5m > 0.1
+          for: 5m
+          labels: {severity: warning, slo: itl}
+          annotations:
+            summary: "{{ $labels.model_name }} p95 inter-token latency {{ $value | humanizeDuration }} > 100ms"
+        - alert: LLMRequestQueueBacklog
+          expr: model:requests_waiting:max > 10
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.model_name }} has {{ $value }} requests waiting"
+            description: "Scale out replicas or enable priority flow control (Day 3 UC9)."
+        - alert: LLMKVCacheNearlyFull
+          expr: model:kv_cache_usage:max > 0.9
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.model_name }} KV cache {{ $value | humanizePercentage }} used: preemptions likely"
+        - alert: LLMAbortRatioHigh
+          expr: model:abort_ratio:rate5m > 0.01
+          for: 5m
+          labels: {severity: critical, slo: errors}
+          annotations:
+            summary: "{{ $labels.model_name }} abort ratio {{ $value | humanizePercentage }} > 1%"
+        - alert: LLMServerDown
+          expr: up{job=~".*vllm.*"} == 0
+          for: 3m
+          labels: {severity: critical}
+          annotations:
+            summary: "vLLM pod {{ $labels.pod }} is not scrapeable"

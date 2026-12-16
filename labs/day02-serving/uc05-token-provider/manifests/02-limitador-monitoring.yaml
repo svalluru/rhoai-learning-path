@@ -1,0 +1,16 @@
+# Scrape Limitador so usage per user/tier is queryable in Prometheus (used by usage_report.py and UC12).
+# Needs user-workload monitoring (Day 4 UC13 admin step). VERIFY: pod label app=limitador and port name
+# 'http' with `oc get pods -n kuadrant-system --show-labels` once Kuadrant is up.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: limitador
+  namespace: kuadrant-system
+spec:
+  selector:
+    matchLabels:
+      app: limitador
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 30s

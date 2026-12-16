@@ -1,0 +1,66 @@
+# Embedding model for every RAG lab (Days 5-6) and the prod app: granite-embedding-125m-english on
+# vLLM **CPU** (no GPU needed; ~1 GB RAM). The remote MaaS key cannot call embedding models.
+# Serves the OpenAI-compatible POST /v1/embeddings at
+#   http://granite-embedding-predictor.${NS_MODELS}.svc.cluster.local:8080/v1   (= EMBED_BASE_URL)
+# Runtime copied from the cluster's vllm-cpu-x86-runtime-template (RHOAI 3.5.6); run.sh injects
+# the image digest from that template as ${VLLM_CPU_IMAGE}.
+# CPU note: this node is AMD EPYC with AVX2 but no AVX512 (NFD labels). If the pod crash-loops with
+# "Illegal instruction", the vLLM CPU build needs AVX512 - use 00b-embedding-tei-fallback.yaml instead.
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  name: vllm-cpu-embedding
+  namespace: ${NS_MODELS}
+  labels: {opendatahub.io/dashboard: "true"}
+  annotations:
+    opendatahub.io/runtime-version: v0.24.0
+    openshift.io/display-name: vLLM CPU (x86) - embeddings
+spec:
+  annotations:
+    opendatahub.io/kserve-runtime: vllm
+    prometheus.io/path: /metrics
+    prometheus.io/port: "8080"
+  multiModel: false
+  supportedModelFormats:
+    - {name: vLLM, autoSelect: false}
+  containers:
+    - name: kserve-container
+      image: ${VLLM_CPU_IMAGE}
+      command: [python, -m, vllm.entrypoints.openai.api_server]
+      args: ["--port=8080", "--model=/mnt/models", "--served-model-name={{.Name}}"]
+      env:
+        - {name: HF_HOME, value: /tmp/hf_home}
+        - {name: VLLM_CPU_KVCACHE_SPACE, value: "1"}      # GiB; embeddings need very little
+      ports: [{containerPort: 8080, protocol: TCP}]
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: granite-embedding
+  namespace: ${NS_MODELS}
+  labels:
+    opendatahub.io/dashboard: "true"
+    opendatahub.io/genai-asset: "true"            # lists it in Gen AI studio (AutoRAG, playground)
+  annotations:
+    openshift.io/display-name: granite-embedding-125m-english
+    # Generative models on this cluster carry model-type=generative; VERIFY that Gen AI studio
+    # expects "embedding" for embedders (it is not shown in the CRD schema).
+    opendatahub.io/model-type: embedding
+    serving.kserve.io/deploymentMode: Standard     # 3.5.6 name for raw Deployment mode
+    security.opendatahub.io/enable-auth: "false"   # in-cluster only; no Route is created
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    model:
+      modelFormat: {name: vLLM}
+      runtime: vllm-cpu-embedding
+      storageUri: hf://${EMBEDDING_MODEL}          # ibm-granite/granite-embedding-125m-english
+      args:
+        # Later flags win: serve it under the name the scripts send (EMBED_MODEL_NAME).
+        - --served-model-name=${EMBED_MODEL_NAME}
+        - --max-model-len=512
+        - --dtype=float32
+      resources:
+        requests: {cpu: "2", memory: 4Gi}
+        limits: {cpu: "4", memory: 8Gi}

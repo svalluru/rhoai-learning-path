@@ -1,0 +1,44 @@
+# Small Fedora VM with a persistent root disk; cloud-init writes a marker file used to prove restore.
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-vm
+  namespace: ${TENANT_NS}
+  labels: {app: app-vm}
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: app-vm-root
+      spec:
+        source:
+          registry:
+            url: docker://quay.io/containerdisks/fedora:latest
+        storage:
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels: {app: app-vm}
+    spec:
+      domain:
+        cpu: {cores: 1}
+        memory: {guest: 2Gi}
+        devices:
+          disks:
+            - {name: root, disk: {bus: virtio}}
+            - {name: cloudinit, disk: {bus: virtio}}
+      volumes:
+        - name: root
+          dataVolume: {name: app-vm-root}
+        - name: cloudinit
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: changeme-lab
+              chpasswd: {expire: false}
+              write_files:
+                - path: /var/lib/lab/marker.txt
+                  content: "uc03-backup-marker"

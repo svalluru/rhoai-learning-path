@@ -1,0 +1,39 @@
+# docling-serve: document conversion API (PDF/DOCX/images -> Markdown/JSON with table structure).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docling-serve
+  namespace: ${NS_DATA}
+  labels: {app: docling-serve}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: docling-serve}}
+  template:
+    metadata:
+      labels: {app: docling-serve}
+    spec:
+      containers:
+        - name: docling-serve
+          # CPU build (no CUDA layers; this lab needs no GPU), pinned to the newest release tag on quay
+          # when this lab was adapted. Community image; Red Hat also ships a supported docling with RHAIIS.
+          image: quay.io/docling-project/docling-serve-cpu:v1.43.0
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: DOCLING_SERVE_ENABLE_UI, value: "false"}
+          ports: [{containerPort: 5001, name: http}]
+          readinessProbe:
+            httpGet: {path: /health, port: 5001}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: {cpu: "1", memory: 4Gi}
+            limits: {cpu: "4", memory: 8Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docling-serve
+  namespace: ${NS_DATA}
+spec:
+  selector: {app: docling-serve}
+  ports: [{name: http, port: 5001, targetPort: 5001}]

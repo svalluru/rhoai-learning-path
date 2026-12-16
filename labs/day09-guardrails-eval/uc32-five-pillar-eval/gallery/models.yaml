@@ -1,0 +1,31 @@
+# Models to compare. ${VARS} expand from common/env.sh (.env provides the remote endpoint).
+#   base_url         OpenAI-compatible /v1 root reachable from the LMEvalJob pod
+#   tokenizer        HF repo with the model's tokenizer (lm-eval needs it for loglikelihood tasks)
+#   api_key_secret   Secret (key LLM_API_KEY) mounted as OPENAI_API_KEY; omit for in-cluster vLLM
+#   logprobs         false = backend rejects logprobs -> only generative tasks (gsm8k) are run
+#   max_gen_toks     generation budget for generative tasks (reasoning models need >= 2048)
+#   remote           true = shared external endpoint: the GuideLLM load test (efficiency) is skipped
+models:
+  # Remote MaaS - prompt logprobs verified (echo+logprobs works), so every lm-eval task runs.
+  - name: ${REMOTE_TOOL_MODEL}
+    base_url: ${REMOTE_LLM_BASE_URL}
+    # VERIFY: ungated mirror of the official meta-llama/Llama-4-Scout-17B-16E-Instruct tokenizer
+    # (the official repo is gated; with an HF token you can use it instead).
+    tokenizer: unsloth/Llama-4-Scout-17B-16E-Instruct
+    api_key_secret: remote-llm
+    remote: true
+  # Remote reasoning model on Gaudi: "Gaudi doesn't support logprobs" (verified) -> generative only.
+  - name: ${REMOTE_REASONING_MODEL}
+    base_url: ${REMOTE_LLM_BASE_URL}
+    tokenizer: deepseek-ai/DeepSeek-R1-Distill-Qwen-14B
+    api_key_secret: remote-llm
+    logprobs: false
+    max_gen_toks: 2048
+    remote: true
+  # Local models from Day 2 (uncomment once UC4 / UC6 are deployed on your GPUs).
+  # - name: ${MODEL_NAME}
+  #   base_url: http://${MODEL_NAME}-predictor.${NS_MODELS}.svc.cluster.local:8080/v1
+  #   tokenizer: ${MODEL_HF_ID}
+  # - name: ${MODEL_NAME}-w8a8
+  #   base_url: http://${MODEL_NAME}-w8a8-predictor.${NS_MODELS}.svc.cluster.local:8080/v1
+  #   tokenizer: ${MODEL_HF_ID}

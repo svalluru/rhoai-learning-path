@@ -1,0 +1,37 @@
+# Token quotas per tier, counted from the "usage" block of OpenAI-compatible responses.
+# Replaces the request-count limit from UC4 for fairness: a 4k-token prompt costs more than "hi".
+# kuadrant.io/v1alpha1 matches the TokenRateLimitPolicy example in rhcl-operator v1.4.3 (installed by UC1).
+# auth.identity.tier / .userid come from the identity filter in UC4's AuthPolicy.
+apiVersion: kuadrant.io/v1alpha1
+kind: TokenRateLimitPolicy
+metadata:
+  name: ai-gateway-token-tiers
+  namespace: ${AI_GATEWAY_NAMESPACE}
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: ${AI_GATEWAY_NAME}
+  limits:
+    free:
+      rates:
+        - {limit: ${TIER_FREE_TOKENS_PER_MIN}, window: 1m}
+      when:
+        - predicate: 'auth.identity.tier == "free"'
+      counters:
+        - expression: auth.identity.userid
+    premium:
+      rates:
+        - {limit: ${TIER_PREMIUM_TOKENS_PER_MIN}, window: 1m}
+      when:
+        - predicate: 'auth.identity.tier == "premium"'
+      counters:
+        - expression: auth.identity.userid
+    enterprise:
+      rates:
+        - {limit: ${TIER_ENTERPRISE_TOKENS_PER_MIN}, window: 1m}
+        - {limit: ${TIER_ENTERPRISE_TOKENS_PER_DAY}, window: 24h}
+      when:
+        - predicate: 'auth.identity.tier == "enterprise"'
+      counters:
+        - expression: auth.identity.userid

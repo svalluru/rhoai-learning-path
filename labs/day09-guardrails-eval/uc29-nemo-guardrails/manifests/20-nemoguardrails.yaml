@@ -1,0 +1,34 @@
+# TrustyAI NemoGuardrails, checked against this cluster (RHOAI 3.5.6, `oc explain nemoguardrails.spec`)
+# and the operator source (red-hat-data-services/trustyai-service-operator, branch rhoai-3.5):
+#  - spec fields: nemoConfigs (required), env, replicas, caBundleConfig, template.pod. There is no
+#    exposeRoute/resources/allowedConsumers field in this release.
+#  - Each ConfigMap in nemoConfigs[].configMaps is mounted at /app/config/<nemoConfigs[].name>; the first
+#    entry (or the one with default: true) becomes CONFIG_ID.
+#  - Annotation security.opendatahub.io/enable-auth: "true" puts kube-rbac-proxy in front: Service
+#    `guardrails` port 443 -> 8443, Route with reencrypt. Callers need a bearer token whose identity may
+#    `get services/guardrails-service` in this namespace (see 30-consumer-rbac.yaml). Without the
+#    annotation: Service port 80 -> 8000, edge Route, no auth.
+#  - status.phase becomes Ready when the Deployment and the Route are ready.
+apiVersion: trustyai.opendatahub.io/v1alpha1
+kind: NemoGuardrails
+metadata:
+  name: guardrails
+  namespace: ${NS_GUARDRAILS}
+  annotations:
+    security.opendatahub.io/enable-auth: "true"
+spec:
+  replicas: 1
+  nemoConfigs:
+    - name: rhoai-labs
+      configMaps:
+        - guardrails-config-rhoai-labs
+      default: true
+    # UC30 adds "rhoai-labs-multimodal" and "rhoai-labs-tools" entries (oc patch, see its walkthrough).
+  env:
+    # The rails' own LLM calls (self-check input/output/facts) go to the remote MaaS model.
+    - name: OPENAI_API_KEY
+      valueFrom:
+        secretKeyRef: {name: remote-llm, key: LLM_API_KEY}
+    - name: OPENAI_API_BASE
+      valueFrom:
+        secretKeyRef: {name: remote-llm, key: LLM_BASE_URL}

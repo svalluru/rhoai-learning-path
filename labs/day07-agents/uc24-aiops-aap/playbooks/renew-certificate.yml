@@ -1,0 +1,35 @@
+---
+# Force cert-manager to reissue a Certificate (cmctl renew equivalent: set the Issuing condition).
+- name: AIOps - Renew certificate
+  hosts: localhost
+  gather_facts: false
+  vars:
+    target_namespace: ""
+    certificate: ""
+  tasks:
+    - name: Read Certificate
+      kubernetes.core.k8s_info:
+        api_version: cert-manager.io/v1
+        kind: Certificate
+        namespace: "{{ target_namespace }}"
+        name: "{{ certificate }}"
+      register: cert
+
+    - name: Fail if Certificate missing
+      ansible.builtin.fail:
+        msg: "Certificate {{ target_namespace }}/{{ certificate }} not found"
+      when: cert.resources | length == 0
+
+    - name: Mark certificate for renewal (cmctl renew)
+      ansible.builtin.command: cmctl renew -n {{ target_namespace }} {{ certificate }}
+      changed_when: true
+
+    - name: Wait until Ready
+      kubernetes.core.k8s_info:
+        api_version: cert-manager.io/v1
+        kind: Certificate
+        namespace: "{{ target_namespace }}"
+        name: "{{ certificate }}"
+        wait: true
+        wait_condition: {type: Ready, status: "True"}
+        wait_timeout: 600

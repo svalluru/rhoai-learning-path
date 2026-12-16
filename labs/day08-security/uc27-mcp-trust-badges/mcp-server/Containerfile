@@ -1,0 +1,13 @@
+# Build context: this directory + data/policies (assembled by run.sh).
+FROM registry.access.redhat.com/ubi9/python-311:latest
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY server.py /opt/app-root/src/server.py
+COPY data/policies/ /opt/app/data/policies/
+ARG SOURCE_URL=unknown
+LABEL org.opencontainers.image.source="${SOURCE_URL}" \
+      org.opencontainers.image.title="policy-docs-mcp" \
+      io.redhat.mcp.read-only="true"
+USER 1001
+EXPOSE 8443
+CMD ["python", "server.py"]

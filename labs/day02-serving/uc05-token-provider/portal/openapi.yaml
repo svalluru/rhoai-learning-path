@@ -1,0 +1,48 @@
+openapi: 3.0.3
+info:
+  title: Internal AI API
+  version: "1.0"
+  description: OpenAI-compatible subset served by vLLM behind the AI Gateway.
+servers:
+  - url: https://__GATEWAY_HOST__/__MODEL_NAME__/v1
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+paths:
+  /models:
+    get:
+      summary: List models
+      responses: {"200": {description: OK}}
+  /chat/completions:
+    post:
+      summary: Chat completion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, messages]
+              properties:
+                model: {type: string}
+                messages:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role: {type: string, enum: [system, user, assistant, tool]}
+                      content: {type: string}
+                max_tokens: {type: integer}
+                temperature: {type: number}
+                stream: {type: boolean}
+                tools: {type: array, items: {type: object}}
+      responses:
+        "200": {description: OK}
+        "401": {description: Missing or invalid API key}
+        "429": {description: Token quota exceeded}
+  /completions:
+    post:
+      summary: Text completion
+      responses: {"200": {description: OK}}

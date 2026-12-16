@@ -1,0 +1,30 @@
+# OpenShell provider profile for the OpenShift AI model endpoint (format copied from
+# ai-openshell/openshell providers/claude-code.yaml). The agent only ever sees an opaque placeholder
+# for LLM_API_KEY; the supervisor substitutes the real key for requests to the endpoint below,
+# and only when the request comes from a listed binary.
+#   openshell provider profile lint   -f providers/rhoai-llm.yaml
+#   openshell provider profile import -f providers/rhoai-llm.yaml --global
+#   export LLM_API_KEY=<gateway api key>; openshell provider create --name rhoai --type rhoai-llm --from-existing
+id: rhoai-llm
+display_name: OpenShift AI model endpoint
+description: OpenAI-compatible inference via the Red Hat AI Gateway
+category: inference
+inference_capable: true
+credentials:
+  - name: api_key
+    description: AI Gateway API key (Day 2 UC5)
+    env_vars: [LLM_API_KEY, OPENAI_API_KEY]
+    required: true
+    auth_style: header
+    # VERIFY: the claude-code profile sends a raw x-api-key header; confirm how your OpenShell version
+    # renders "Authorization: Bearer <key>" (header_name/prefix fields) before relying on this.
+    header_name: Authorization
+discovery:
+  credentials: [api_key]
+endpoints:
+  - host: ${AI_GATEWAY_HOST}
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries: [/usr/bin/python3, /opt/app-root/bin/python3]

@@ -1,0 +1,14 @@
+# Lab profile: remote Models-as-a-Service LLM from the repo .env (no GPU needed), BM25 retriever
+# over the baked-in policies, built-in guardrails. deploy.sh lab creates the Secret from .env.
+#   helm upgrade --install policy-assistant chart/policy-assistant -f values.yaml -f values-lab.yaml \
+#     --set config.llmBaseUrl=$REMOTE_LLM_BASE_URL
+replicaCount: 2
+config:
+  llmBaseUrl: https://CHANGE-ME/v1        # set by deploy.sh from .env (VLLM_URL)
+  llmModel: llama-scout-17b               # tool calling + JSON mode; not a reasoning model
+  llmMaxTokens: 512
+  retriever: local
+  guardrailsMode: local
+existingSecret: policy-assistant-secrets
+networkPolicy:
+  allowExternalHttps: true

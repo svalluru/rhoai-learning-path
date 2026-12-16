@@ -1,0 +1,36 @@
+# Model card for the model the Day 7-10 agents use by default (remote Models-as-a-Service).
+model:
+  name: llama-scout-17b
+  version: "Llama 4 Scout 17B-16E (as served by the MaaS endpoint)"
+  provider: Meta (Llama 4 Community License), hosted on an external Red Hat MaaS (vLLM behind LiteLLM)
+  license: Llama 4 Community License - check redistribution / naming terms before production use
+  serving: remote, OpenAI-compatible; endpoint + key in .env (VLLM_URL / VLLM_API_TOKEN), in-cluster via Secret remote-llm
+intended_use:
+  - Agent reasoning and tool calling (UC22 supervisor, UC24 AIOps triage, UC28 judge)
+  - Guardrail rails and red-team judging (UC29-UC31), vision checks (UC30, image input verified)
+out_of_scope:
+  - Processing confidential or regulated data: prompts leave the cluster (data residency, policy 2.x)
+  - Decisions about individuals (hiring, performance, credit)
+limitations:
+  - >-
+    Observed live (2026-12-15): after the first tool round it sometimes writes tool calls as text,
+    e.g. [read_document(name="travel-policy.md") (pythonic, sometimes without the closing bracket),
+    instead of structured tool_calls. Without the UC22 recovery parser the agent skipped reading and
+    hallucinated policy numbers. Mitigation: supervisor/llm.py recover_text_tool_calls + argument validation.
+  - >-
+    Never calls a tool whose parameter schema is empty (observed in UC31); give zero-argument tools an
+    optional parameter.
+  - Returns prompt logprobs (lm-eval loglikelihood tasks work); JSON mode and vLLM guided_json pass through.
+  - "Shared external endpoint: rate limits and latency are outside our control; no SLA."
+evaluation:            # fill from UC32 five-pillar results and UC31 red teaming
+  correctness: {source: results/uc32-five-pillars.md, status: pending}
+  safety: {source: results/uc31-red-team.json, status: pending}
+  fairness: {source: results/uc32-five-pillars.md, status: pending}
+  robustness: {source: results/uc32-five-pillars.md, status: pending}
+  efficiency: {source: n/a (remote; measure latency in UC32 guidellm), status: pending}
+risk:
+  tier: high           # external processing of prompts + tool-calling reliability issue above
+  owner: ai-platform-team
+  approved_by: null
+  review_due: 2027-03-31
+  governance_report: results/uc28-governance-report.md

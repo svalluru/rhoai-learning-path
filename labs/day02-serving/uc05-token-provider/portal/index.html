@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Internal AI API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;line-height:1.5}
+code,pre{background:#f4f4f4;padding:.2rem .4rem;border-radius:4px}pre{padding:1rem;overflow:auto}
+table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.4rem .8rem}</style></head>
+<body>
+<h1>Internal AI API</h1>
+<p>OpenAI-compatible endpoints for models hosted on our OpenShift AI platform. Data never leaves the cluster.</p>
+<h2>Endpoint</h2>
+<pre>https://__GATEWAY_HOST__/&lt;model&gt;/v1</pre>
+<h2>Models</h2>
+<ul><li><code>__MODEL_NAME__</code> - general purpose, tool calling, 8k context</li></ul>
+<h2>Tiers</h2>
+<table><tr><th>Tier</th><th>Tokens / minute</th><th>Who</th></tr>
+<tr><td>free</td><td>__FREE__</td><td>experiments, any employee</td></tr>
+<tr><td>premium</td><td>__PREMIUM__</td><td>team projects</td></tr>
+<tr><td>enterprise</td><td>__ENTERPRISE__</td><td>production services (also daily cap)</td></tr></table>
+<h2>Get a key</h2>
+<p>Open a request with the platform team naming your team, use case and tier. Keys are bearer tokens: keep them in a secret store.</p>
+<h2>Python</h2>
+<pre>from openai import OpenAI
+client = OpenAI(base_url="https://__GATEWAY_HOST__/__MODEL_NAME__/v1", api_key="sk-lab-...")
+r = client.chat.completions.create(model="__MODEL_NAME__",
+        messages=[{"role": "user", "content": "Summarise our travel policy"}])
+print(r.choices[0].message.content)</pre>
+<h2>curl</h2>
+<pre>curl https://__GATEWAY_HOST__/__MODEL_NAME__/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"__MODEL_NAME__","messages":[{"role":"user","content":"hello"}]}'</pre>
+<h2>Errors</h2>
+<p><code>401</code> missing/invalid key. <code>429</code> tier quota exceeded - retry after the window resets (see <code>Retry-After</code>).</p>
+<p><a href="openapi.yaml">OpenAPI spec</a></p>
+</body></html>

@@ -1,0 +1,15 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "LLMTimeToFirstTokenHigh",
+    "severity": "warning",
+    "namespace": "ai-models",
+    "service": "granite-3-1-8b-instruct-predictor",
+    "deployment": "granite-3-1-8b-instruct-predictor"
+  },
+  "annotations": {
+    "summary": "p95 TTFT above 2s for 10 minutes",
+    "description": "vLLM num_requests_waiting is 45 and GPU KV-cache usage is 98%. Request rate doubled after a marketing campaign."
+  },
+  "startsAt": "2026-12-15T10:05:00Z"
+}

@@ -1,0 +1,77 @@
+# KubeRay RayJob: ephemeral Ray cluster -> run train_lora.py -> tear down.
+# Requires `ray: Managed` in the DataScienceCluster (it is on this cluster). Sized for one NVIDIA L4
+# (24 GB): Granite 3.1 2B + LoRA r=16 in bf16 with gradient checkpointing fits comfortably.
+# To queue through Kueue, add label kueue.x-k8s.io/queue-name: <local-queue> to metadata.
+apiVersion: ray.io/v1
+kind: RayJob
+metadata:
+  name: ${RAY_JOB_NAME}
+  namespace: ${NS_TRAINING}
+spec:
+  entrypoint: >-
+    python /code/train_lora.py
+    --base-model ${TRAIN_BASE_MODEL}
+    --train /code/${TRAIN_FILE} --eval /code/${EVAL_FILE}
+    --output-dir /mnt/output --adapter-name ${ADAPTER_NAME}
+    --epochs ${TRAIN_EPOCHS} --num-workers ${RAY_NUM_WORKERS} --grad-ckpt
+  runtimeEnvYAML: |
+    pip:
+      - transformers>=4.46,<5
+      - peft>=0.13
+      - datasets>=3.0
+      - accelerate>=1.0
+    env_vars:
+      HF_HOME: /mnt/output/hf-cache
+  submissionMode: K8sJobMode
+  shutdownAfterJobFinishes: true
+  ttlSecondsAfterFinished: 600
+  activeDeadlineSeconds: 14400
+  rayClusterSpec:
+    rayVersion: "${RAY_VERSION}"
+    headGroupSpec:
+      rayStartParams:
+        dashboard-host: "0.0.0.0"
+        num-gpus: "0"
+      template:
+        spec:
+          containers:
+            - name: ray-head
+              image: ${RAY_IMAGE}
+              resources:
+                requests: {cpu: "2", memory: 8Gi}
+                limits: {cpu: "4", memory: 12Gi}
+              volumeMounts:
+                - {name: code, mountPath: /code}
+                - {name: output, mountPath: /mnt/output}
+          volumes:
+            - name: code
+              configMap: {name: ${RAY_JOB_NAME}-code}
+            - name: output
+              persistentVolumeClaim: {claimName: lora-output}
+    workerGroupSpecs:
+      - groupName: gpu-workers
+        replicas: ${RAY_NUM_WORKERS}
+        minReplicas: ${RAY_NUM_WORKERS}
+        maxReplicas: ${RAY_NUM_WORKERS}
+        rayStartParams: {}
+        template:
+          spec:
+            tolerations:
+              - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+            containers:
+              - name: ray-worker
+                image: ${RAY_IMAGE}
+                resources:
+                  requests: {cpu: "4", memory: 24Gi, nvidia.com/gpu: "1"}
+                  limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
+                volumeMounts:
+                  - {name: code, mountPath: /code}
+                  - {name: output, mountPath: /mnt/output}
+                  - {name: dshm, mountPath: /dev/shm}
+            volumes:
+              - name: code
+                configMap: {name: ${RAY_JOB_NAME}-code}
+              - name: output
+                persistentVolumeClaim: {claimName: lora-output}
+              - name: dshm
+                emptyDir: {medium: Memory, sizeLimit: 8Gi}

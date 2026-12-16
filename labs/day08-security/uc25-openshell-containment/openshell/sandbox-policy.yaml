@@ -1,0 +1,39 @@
+# OpenShell sandbox policy for the UC22 code agent.
+# Schema follows ai-openshell/openshell examples/sandbox-policy-quickstart/policy.yaml (policy version 1).
+# Default deny: anything not listed under network_policies is refused and logged (OCSF events).
+#   openshell sandbox create --name uc25 --from <image> --policy sandbox-policy.yaml --no-auto-providers
+version: 1
+
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /lib64, /proc, /dev/urandom, /etc, /opt/app-root, /sys/fs/cgroup]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+
+network_policies:
+  # The only network path the agent needs: the model server (OpenAI-compatible API, POST).
+  model_endpoint:
+    name: rhoai-model-endpoint
+    endpoints:
+      # VERIFY: in-cluster plain-HTTP service host; confirm `protocol: rest` inspection works without
+      # TLS on your OpenShell version, or point this at the TLS AI Gateway host on port 443.
+      - host: ${MODEL_NAME}-predictor.${NS_MODELS}.svc.cluster.local
+        port: 8080
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - { path: /usr/bin/python3 }
+      - { path: /opt/app-root/bin/python3 }
+  # Read-only GitHub API for curl only (GET allowed, POST/PUT/PATCH/DELETE denied by the preset).
+  github_readonly:
+    name: github-api-readonly
+    endpoints:
+      - host: api.github.com
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - { path: /usr/bin/curl }

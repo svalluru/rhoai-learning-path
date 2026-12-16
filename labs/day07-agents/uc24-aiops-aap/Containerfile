@@ -1,0 +1,8 @@
+FROM registry.access.redhat.com/ubi9/python-311:latest
+RUN pip install --no-cache-dir "openai>=1.40" "httpx>=0.27" "pyyaml>=6.0"
+COPY scripts/aiops_agent.py /opt/app-root/src/scripts/
+COPY remediation/ /opt/app-root/src/remediation/
+USER 1001
+EXPOSE 8080
+ENV AIOPS_LOG=/tmp/uc24-decisions.jsonl PYTHONUNBUFFERED=1
+CMD ["python", "scripts/aiops_agent.py", "--serve", "8080"]

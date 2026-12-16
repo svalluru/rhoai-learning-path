@@ -1,0 +1,37 @@
+# DataProtectionApplication with the non-admin controller enabled (kubevirt plugin added only when OpenShift Virtualization is installed).
+# Credentials secret "cloud-credentials" is created by run.sh from BACKUP_CREDENTIALS_FILE.
+apiVersion: oadp.openshift.io/v1alpha1
+kind: DataProtectionApplication
+metadata:
+  name: dpa
+  namespace: openshift-adp
+spec:
+  configuration:
+    velero:
+      defaultPlugins: [${OADP_PLUGINS}]
+      featureFlags: [EnableCSI]
+      defaultSnapshotMoveData: true
+    nodeAgent:
+      enable: true
+      uploaderType: kopia
+  backupLocations:
+    - name: default
+      velero:
+        provider: aws
+        default: true
+        objectStorage:
+          bucket: ${BACKUP_BUCKET}
+          prefix: velero
+        config:
+          region: ${BACKUP_REGION}
+          profile: default
+          s3Url: ${BACKUP_S3_URL}
+          s3ForcePathStyle: "true"
+        credential:
+          name: cloud-credentials
+          key: cloud
+  # Self-service: lets namespace admins create NonAdminBackup/NonAdminRestore.
+  nonAdmin:
+    enable: true
+    enforceBackupSpec:
+      snapshotMoveData: true

@@ -1,0 +1,98 @@
+{{- if .Values.postgres.enabled }}
+{{- $name := printf "%s-postgres" (include "pa.fullname" .) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  POSTGRESQL_USER: {{ .Values.postgres.user | quote }}
+  POSTGRESQL_PASSWORD: {{ .Values.postgres.password | quote }}
+  POSTGRESQL_DATABASE: {{ .Values.postgres.database | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-init
+  labels: {{- include "pa.labels" . | nindent 4 }}
+data:
+  # The RHEL postgresql image sources postgresql-start/*.sh as the superuser at every start.
+  10-pgvector.sh: |
+    psql -d "$POSTGRESQL_DATABASE" -c "CREATE EXTENSION IF NOT EXISTS vector;"
+    psql -d "$POSTGRESQL_DATABASE" -c "GRANT ALL ON SCHEMA public TO \"$POSTGRESQL_USER\";"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: postgres}
+  ports: [{name: pg, port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: postgres}
+  template:
+    metadata:
+      labels: {{- include "pa.labels" . | nindent 8 }}
+        app.kubernetes.io/component: postgres
+    spec:
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          envFrom: [{secretRef: {name: {{ $name }}}}]
+          ports: [{name: pg, containerPort: 5432}]
+          readinessProbe:
+            exec: {command: ["/usr/libexec/check-container"]}
+            periodSeconds: 10
+          livenessProbe:
+            exec: {command: ["/usr/libexec/check-container", "--live"]}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            {{- include "pa.securityContext" . | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/pgsql/data}
+            - {name: init, mountPath: /opt/app-root/src/postgresql-start}
+      volumes:
+        - name: init
+          configMap: {name: {{ $name }}-init}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: {{ .Values.postgres.storage }}}}
+{{- if .Values.networkPolicy.enabled }}
+---
+# The namespace has default-deny ingress (gitops/namespace.yaml): let this release's pods
+# (API + ingest Job) reach Postgres, nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "pa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+      ports: [{port: 5432, protocol: TCP}]
+{{- end }}
+{{- end }}

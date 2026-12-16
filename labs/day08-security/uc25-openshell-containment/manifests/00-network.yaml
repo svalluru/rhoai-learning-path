@@ -1,0 +1,47 @@
+# Namespace-wide default deny (ingress + egress), then allow only DNS and the model endpoints:
+# in-cluster models (${NS_MODELS}) and the remote MaaS host, pinned to the IP run.sh resolved
+# (${REMOTE_LLM_IP}/32 on 443). If the remote IP changes, re-run ./run.sh to re-render.
+# NetworkPolicy is per pod, not per process; OpenShell (see openshell/) adds per-binary, per-host,
+# per-HTTP-method rules on top of this.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: ${NS_SANDBOX}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: ${NS_SANDBOX}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshift-dns}}
+      ports:
+        - {protocol: UDP, port: 5353}
+        - {protocol: TCP, port: 5353}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-model-endpoint
+  namespace: ${NS_SANDBOX}
+spec:
+  podSelector: {matchLabels: {app: agent-sandbox}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ${NS_MODELS}}}
+      ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8443}
+    - to:
+        - ipBlock: {cidr: ${REMOTE_LLM_IP}/32}
+      ports:
+        - {protocol: TCP, port: 443}

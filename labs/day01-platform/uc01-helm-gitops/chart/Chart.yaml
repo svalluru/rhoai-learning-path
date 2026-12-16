@@ -1,0 +1,7 @@
+apiVersion: v2
+name: rhoai-addons
+description: Add-on operators the RHOAI 3.x labs need on top of an existing OpenShift AI install (Connectivity Link, Kueue, Tempo, OpenTelemetry, COO, SPO, optional LWS/OADP/Logging). Synced by Argo CD with sync waves, or applied directly with helm template.
+type: application
+version: 0.2.0
+appVersion: "3.5"
+keywords: [openshift-ai, rhoai, gitops, operators]

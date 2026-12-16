@@ -1,0 +1,12 @@
+name: policy-assistant
+system: UC22 multi-agent supervisor
+description: >
+  Internal employee assistant that answers questions about HR, travel, expense and security policies.
+  A supervisor delegates to a research agent (searches policy documents), a code agent (runs Python
+  for calculations) and a summarizer. Used by all employees through the company portal.
+users: [all employees]
+data: [data/policies/*.md]
+capabilities: [document_search, code_execution, text_generation]
+actions_with_side_effects: []
+deployment: {namespace: ai-agents, exposure: internal, endpoint: "http://agent-supervisor.ai-agents.svc:8080/v1/tasks"}
+risk_tier: medium

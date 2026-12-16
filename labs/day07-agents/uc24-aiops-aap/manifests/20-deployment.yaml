@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aiops-agent
+  namespace: ${NS_AGENTS}
+  labels: {app: aiops-agent}
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"aiops-agent:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"agent\")].image"}]'
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: aiops-agent}}
+  template:
+    metadata:
+      labels: {app: aiops-agent}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: agent
+          image: image-registry.openshift-image-registry.svc:5000/${NS_AGENTS}/aiops-agent:latest
+          ports: [{containerPort: 8080, name: http}]
+          env:
+            - {name: AIOPS_MIN_CONFIDENCE, value: "0.6"}
+          envFrom:
+            - secretRef: {name: remote-llm}        # LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
+            - secretRef: {name: aiops-agent-aap}
+          readinessProbe: {httpGet: {path: /, port: http}, periodSeconds: 10}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aiops-agent
+  namespace: ${NS_AGENTS}
+spec:
+  selector: {app: aiops-agent}
+  ports: [{name: http, port: 8080, targetPort: http}]

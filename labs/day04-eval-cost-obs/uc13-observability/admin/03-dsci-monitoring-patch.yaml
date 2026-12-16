@@ -1,0 +1,21 @@
+# ADMIN STEP: turn on Red Hat AI managed observability (GA in 3.6). The operator then creates
+# and manages the metrics, traces (and logs) backends and the llm-d/vLLM/MaaS/KServe dashboards.
+#   oc patch dscinitialization default-dsci --type merge --patch-file admin/03-dsci-monitoring-patch.yaml
+# Confirmed on RHOAI 3.5.6: field names via `oc explain dscinitialization.spec.monitoring --recursive`
+# (metrics.storage.{size,retention}, traces.storage.{backend: pv|s3|gcs, size}) and the whole patch via
+# `oc patch ... --dry-run=server`. Install admin/02 operators first, or the DSCI reports
+# MonitoringStackAvailable=False "Metrics not configured".
+spec:
+  monitoring:
+    managementState: Managed
+    namespace: redhat-ods-monitoring
+    metrics:
+      replicas: 1
+      storage:
+        size: 50Gi
+        retention: 15d
+    traces:
+      sampleRatio: "0.1"
+      storage:
+        backend: pv
+        size: 20Gi

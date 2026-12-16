@@ -1,0 +1,799 @@
+# PIPELINE DEFINITION
+# Name: rag-ingestion
+# Description: Ingest a document corpus into pgvector for RAG
+# Inputs:
+#    chunk_overlap: int [Default: 40.0]
+#    chunk_size: int [Default: 200.0]
+#    chunk_strategy: str [Default: 'markdown']
+#    collection: str [Default: 'policies']
+#    embedding_base_url: str [Default: 'http://granite-embedding-predictor.ai-models.svc.cluster.local:8080/v1']
+#    embedding_model: str [Default: 'granite-embedding-125m-english']
+#    git_ref: str [Default: 'main']
+#    git_url: str [Default: 'https://github.com/CHANGE-ME/rhoai-prod-app.git']
+#    reset: bool [Default: True]
+#    subdir: str [Default: 'data/policies']
+#    use_docling: bool [Default: False]
+components:
+  comp-chunk-corpus:
+    executorLabel: exec-chunk-corpus
+    inputDefinitions:
+      artifacts:
+        corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        chunk_overlap:
+          parameterType: NUMBER_INTEGER
+        chunk_size:
+          parameterType: NUMBER_INTEGER
+        strategy:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        chunks:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-chunk-corpus-2:
+    executorLabel: exec-chunk-corpus-2
+    inputDefinitions:
+      artifacts:
+        corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        chunk_overlap:
+          parameterType: NUMBER_INTEGER
+        chunk_size:
+          parameterType: NUMBER_INTEGER
+        strategy:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        chunks:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-condition-2:
+    dag:
+      tasks:
+        chunk-corpus:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-chunk-corpus
+          dependentTasks:
+          - convert-pdfs
+          inputs:
+            artifacts:
+              corpus:
+                taskOutputArtifact:
+                  outputArtifactKey: converted
+                  producerTask: convert-pdfs
+            parameters:
+              chunk_overlap:
+                componentInputParameter: pipelinechannel--chunk_overlap
+              chunk_size:
+                componentInputParameter: pipelinechannel--chunk_size
+              strategy:
+                componentInputParameter: pipelinechannel--chunk_strategy
+          taskInfo:
+            name: chunk-corpus
+        convert-pdfs:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-convert-pdfs
+          inputs:
+            artifacts:
+              corpus:
+                componentInputArtifact: pipelinechannel--fetch-corpus-corpus
+          taskInfo:
+            name: convert-pdfs
+        embed-and-index:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-embed-and-index
+          dependentTasks:
+          - chunk-corpus
+          inputs:
+            artifacts:
+              chunks:
+                taskOutputArtifact:
+                  outputArtifactKey: chunks
+                  producerTask: chunk-corpus
+            parameters:
+              collection:
+                componentInputParameter: pipelinechannel--collection
+              embedding_base_url:
+                componentInputParameter: pipelinechannel--embedding_base_url
+              embedding_model:
+                componentInputParameter: pipelinechannel--embedding_model
+              reset:
+                componentInputParameter: pipelinechannel--reset
+          taskInfo:
+            name: embed-and-index
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--fetch-corpus-corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--chunk_overlap:
+          parameterType: NUMBER_INTEGER
+        pipelinechannel--chunk_size:
+          parameterType: NUMBER_INTEGER
+        pipelinechannel--chunk_strategy:
+          parameterType: STRING
+        pipelinechannel--collection:
+          parameterType: STRING
+        pipelinechannel--embedding_base_url:
+          parameterType: STRING
+        pipelinechannel--embedding_model:
+          parameterType: STRING
+        pipelinechannel--reset:
+          parameterType: BOOLEAN
+        pipelinechannel--use_docling:
+          parameterType: BOOLEAN
+  comp-condition-3:
+    dag:
+      tasks:
+        chunk-corpus-2:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-chunk-corpus-2
+          inputs:
+            artifacts:
+              corpus:
+                componentInputArtifact: pipelinechannel--fetch-corpus-corpus
+            parameters:
+              chunk_overlap:
+                componentInputParameter: pipelinechannel--chunk_overlap
+              chunk_size:
+                componentInputParameter: pipelinechannel--chunk_size
+              strategy:
+                componentInputParameter: pipelinechannel--chunk_strategy
+          taskInfo:
+            name: chunk-corpus-2
+        embed-and-index-2:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-embed-and-index-2
+          dependentTasks:
+          - chunk-corpus-2
+          inputs:
+            artifacts:
+              chunks:
+                taskOutputArtifact:
+                  outputArtifactKey: chunks
+                  producerTask: chunk-corpus-2
+            parameters:
+              collection:
+                componentInputParameter: pipelinechannel--collection
+              embedding_base_url:
+                componentInputParameter: pipelinechannel--embedding_base_url
+              embedding_model:
+                componentInputParameter: pipelinechannel--embedding_model
+              reset:
+                componentInputParameter: pipelinechannel--reset
+          taskInfo:
+            name: embed-and-index-2
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--fetch-corpus-corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--chunk_overlap:
+          parameterType: NUMBER_INTEGER
+        pipelinechannel--chunk_size:
+          parameterType: NUMBER_INTEGER
+        pipelinechannel--chunk_strategy:
+          parameterType: STRING
+        pipelinechannel--collection:
+          parameterType: STRING
+        pipelinechannel--embedding_base_url:
+          parameterType: STRING
+        pipelinechannel--embedding_model:
+          parameterType: STRING
+        pipelinechannel--reset:
+          parameterType: BOOLEAN
+        pipelinechannel--use_docling:
+          parameterType: BOOLEAN
+  comp-condition-branches-1:
+    dag:
+      tasks:
+        condition-2:
+          componentRef:
+            name: comp-condition-2
+          inputs:
+            artifacts:
+              pipelinechannel--fetch-corpus-corpus:
+                componentInputArtifact: pipelinechannel--fetch-corpus-corpus
+            parameters:
+              pipelinechannel--chunk_overlap:
+                componentInputParameter: pipelinechannel--chunk_overlap
+              pipelinechannel--chunk_size:
+                componentInputParameter: pipelinechannel--chunk_size
+              pipelinechannel--chunk_strategy:
+                componentInputParameter: pipelinechannel--chunk_strategy
+              pipelinechannel--collection:
+                componentInputParameter: pipelinechannel--collection
+              pipelinechannel--embedding_base_url:
+                componentInputParameter: pipelinechannel--embedding_base_url
+              pipelinechannel--embedding_model:
+                componentInputParameter: pipelinechannel--embedding_model
+              pipelinechannel--reset:
+                componentInputParameter: pipelinechannel--reset
+              pipelinechannel--use_docling:
+                componentInputParameter: pipelinechannel--use_docling
+          taskInfo:
+            name: condition-2
+          triggerPolicy:
+            condition: inputs.parameter_values['pipelinechannel--use_docling'] ==
+              true
+        condition-3:
+          componentRef:
+            name: comp-condition-3
+          inputs:
+            artifacts:
+              pipelinechannel--fetch-corpus-corpus:
+                componentInputArtifact: pipelinechannel--fetch-corpus-corpus
+            parameters:
+              pipelinechannel--chunk_overlap:
+                componentInputParameter: pipelinechannel--chunk_overlap
+              pipelinechannel--chunk_size:
+                componentInputParameter: pipelinechannel--chunk_size
+              pipelinechannel--chunk_strategy:
+                componentInputParameter: pipelinechannel--chunk_strategy
+              pipelinechannel--collection:
+                componentInputParameter: pipelinechannel--collection
+              pipelinechannel--embedding_base_url:
+                componentInputParameter: pipelinechannel--embedding_base_url
+              pipelinechannel--embedding_model:
+                componentInputParameter: pipelinechannel--embedding_model
+              pipelinechannel--reset:
+                componentInputParameter: pipelinechannel--reset
+              pipelinechannel--use_docling:
+                componentInputParameter: pipelinechannel--use_docling
+          taskInfo:
+            name: condition-3
+          triggerPolicy:
+            condition: '!(inputs.parameter_values[''pipelinechannel--use_docling'']
+              == true)'
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--fetch-corpus-corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--chunk_overlap:
+          parameterType: NUMBER_INTEGER
+        pipelinechannel--chunk_size:
+          parameterType: NUMBER_INTEGER
+        pipelinechannel--chunk_strategy:
+          parameterType: STRING
+        pipelinechannel--collection:
+          parameterType: STRING
+        pipelinechannel--embedding_base_url:
+          parameterType: STRING
+        pipelinechannel--embedding_model:
+          parameterType: STRING
+        pipelinechannel--reset:
+          parameterType: BOOLEAN
+        pipelinechannel--use_docling:
+          parameterType: BOOLEAN
+  comp-convert-pdfs:
+    executorLabel: exec-convert-pdfs
+    inputDefinitions:
+      artifacts:
+        corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        converted:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-embed-and-index:
+    executorLabel: exec-embed-and-index
+    inputDefinitions:
+      artifacts:
+        chunks:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        collection:
+          parameterType: STRING
+        embedding_base_url:
+          parameterType: STRING
+        embedding_model:
+          parameterType: STRING
+        reset:
+          parameterType: BOOLEAN
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+  comp-embed-and-index-2:
+    executorLabel: exec-embed-and-index-2
+    inputDefinitions:
+      artifacts:
+        chunks:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        collection:
+          parameterType: STRING
+        embedding_base_url:
+          parameterType: STRING
+        embedding_model:
+          parameterType: STRING
+        reset:
+          parameterType: BOOLEAN
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+  comp-fetch-corpus:
+    executorLabel: exec-fetch-corpus
+    inputDefinitions:
+      parameters:
+        git_ref:
+          parameterType: STRING
+        git_url:
+          parameterType: STRING
+        subdir:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        corpus:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-chunk-corpus:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - chunk_corpus
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.3'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef chunk_corpus(corpus: dsl.Input[dsl.Artifact], strategy: str,\
+          \ chunk_size: int, chunk_overlap: int,\n                 chunks: dsl.Output[dsl.Artifact]):\n\
+          \    import json, os, re\n    out = []\n    for f in sorted(os.listdir(corpus.path)):\n\
+          \        if not f.lower().endswith((\".md\", \".txt\")) or f.lower() ==\
+          \ \"readme.md\":\n            continue\n        text = open(os.path.join(corpus.path,\
+          \ f), encoding=\"utf-8\").read()\n        if strategy == \"markdown\":\n\
+          \            parts = re.split(r\"(?m)^(#{1,4} .*)$\", text)\n          \
+          \  sections = [(\"\", parts[0])] + [(parts[i].lstrip(\"# \").strip(), parts[i]\
+          \ + \"\\n\" + parts[i + 1])\n                                          \
+          \ for i in range(1, len(parts) - 1, 2)]\n        else:\n            sections\
+          \ = [(\"\", text)]\n        n = 0\n        step = max(1, chunk_size - chunk_overlap)\n\
+          \        for sec, body in sections:\n            words = body.split()\n\
+          \            for s in range(0, len(words), step):\n                win =\
+          \ words[s:s + chunk_size]\n                if not win:\n               \
+          \     break\n                out.append({\"id\": f\"{f}#{n}\", \"doc_id\"\
+          : f, \"section\": sec, \"text\": \" \".join(win)})\n                n +=\
+          \ 1\n                if s + chunk_size >= len(words):\n                \
+          \    break\n    os.makedirs(os.path.dirname(chunks.path), exist_ok=True)\n\
+          \    with open(chunks.path, \"w\") as fh:\n        for c in out:\n     \
+          \       fh.write(json.dumps(c) + \"\\n\")\n    chunks.metadata[\"chunks\"\
+          ] = len(out)\n    print(f\"{len(out)} chunks\")\n\n"
+        image: registry.access.redhat.com/ubi9/python-311:latest
+    exec-chunk-corpus-2:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - chunk_corpus
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.3'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef chunk_corpus(corpus: dsl.Input[dsl.Artifact], strategy: str,\
+          \ chunk_size: int, chunk_overlap: int,\n                 chunks: dsl.Output[dsl.Artifact]):\n\
+          \    import json, os, re\n    out = []\n    for f in sorted(os.listdir(corpus.path)):\n\
+          \        if not f.lower().endswith((\".md\", \".txt\")) or f.lower() ==\
+          \ \"readme.md\":\n            continue\n        text = open(os.path.join(corpus.path,\
+          \ f), encoding=\"utf-8\").read()\n        if strategy == \"markdown\":\n\
+          \            parts = re.split(r\"(?m)^(#{1,4} .*)$\", text)\n          \
+          \  sections = [(\"\", parts[0])] + [(parts[i].lstrip(\"# \").strip(), parts[i]\
+          \ + \"\\n\" + parts[i + 1])\n                                          \
+          \ for i in range(1, len(parts) - 1, 2)]\n        else:\n            sections\
+          \ = [(\"\", text)]\n        n = 0\n        step = max(1, chunk_size - chunk_overlap)\n\
+          \        for sec, body in sections:\n            words = body.split()\n\
+          \            for s in range(0, len(words), step):\n                win =\
+          \ words[s:s + chunk_size]\n                if not win:\n               \
+          \     break\n                out.append({\"id\": f\"{f}#{n}\", \"doc_id\"\
+          : f, \"section\": sec, \"text\": \" \".join(win)})\n                n +=\
+          \ 1\n                if s + chunk_size >= len(words):\n                \
+          \    break\n    os.makedirs(os.path.dirname(chunks.path), exist_ok=True)\n\
+          \    with open(chunks.path, \"w\") as fh:\n        for c in out:\n     \
+          \       fh.write(json.dumps(c) + \"\\n\")\n    chunks.metadata[\"chunks\"\
+          ] = len(out)\n    print(f\"{len(out)} chunks\")\n\n"
+        image: registry.access.redhat.com/ubi9/python-311:latest
+    exec-convert-pdfs:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - convert_pdfs
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'docling==2.*'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.3'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef convert_pdfs(corpus: dsl.Input[dsl.Artifact], converted: dsl.Output[dsl.Artifact]):\n\
+          \    \"\"\"Docling turns PDFs into markdown, keeping tables and layout.\
+          \ Markdown/text files pass through.\"\"\"\n    import os, shutil\n    from\
+          \ docling.document_converter import DocumentConverter\n    os.makedirs(converted.path,\
+          \ exist_ok=True)\n    conv = DocumentConverter()\n    for f in sorted(os.listdir(corpus.path)):\n\
+          \        src = os.path.join(corpus.path, f)\n        if f.lower().endswith(\"\
+          .pdf\"):\n            md = conv.convert(src).document.export_to_markdown()\n\
+          \            open(os.path.join(converted.path, f[:-4] + \".md\"), \"w\"\
+          ).write(md)\n        elif f.lower().endswith((\".md\", \".txt\")):\n   \
+          \         shutil.copy(src, converted.path)\n\n"
+        image: registry.access.redhat.com/ubi9/python-311:latest
+        resources:
+          memoryLimit: 8.0
+          resourceMemoryLimit: 8G
+    exec-embed-and-index:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - embed_and_index
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'httpx==0.*'\
+          \ 'psycopg[binary]==3.*'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef embed_and_index(chunks: dsl.Input[dsl.Artifact], embedding_model:\
+          \ str, embedding_base_url: str,\n                    collection: str, reset:\
+          \ bool) -> int:\n    \"\"\"Embeds with the in-cluster OpenAI-compatible\
+          \ endpoint (UC15's granite-embedding), the same one\n    the query side\
+          \ uses - vectors from different embedders are not comparable. Blank URL\
+          \ = local\n    sentence-transformers (installed on demand).\"\"\"\n    import\
+          \ json, math, os, re, subprocess, sys\n    import psycopg\n    rows = [json.loads(line)\
+          \ for line in open(chunks.path)]\n    texts = [r[\"text\"] for r in rows]\n\
+          \    if embedding_base_url:\n        import httpx\n        vecs = []\n \
+          \       for i in range(0, len(texts), 32):\n            r = httpx.post(embedding_base_url.rstrip(\"\
+          /\") + \"/embeddings\", timeout=120,\n                           json={\"\
+          model\": embedding_model, \"input\": texts[i:i + 32]})\n            r.raise_for_status()\n\
+          \            for d in sorted(r.json()[\"data\"], key=lambda d: d[\"index\"\
+          ]):\n                n = math.sqrt(sum(x * x for x in d[\"embedding\"]))\
+          \ or 1.0\n                vecs.append([x / n for x in d[\"embedding\"]])\n\
+          \    else:\n        subprocess.check_call([sys.executable, \"-m\", \"pip\"\
+          , \"install\", \"-q\", \"sentence-transformers==3.*\"])\n        from sentence_transformers\
+          \ import SentenceTransformer\n        vecs = SentenceTransformer(embedding_model).encode(texts,\
+          \ normalize_embeddings=True, batch_size=32).tolist()\n    table = re.sub(r\"\
+          [^a-z0-9_]\", \"_\", collection.lower())\n    dim = len(vecs[0])\n    with\
+          \ psycopg.connect(os.environ[\"PGVECTOR_DSN\"], autocommit=True) as conn,\
+          \ conn.cursor() as cur:\n        cur.execute(\"CREATE EXTENSION IF NOT EXISTS\
+          \ vector\")\n        cur.execute(f\"CREATE TABLE IF NOT EXISTS {table} (id\
+          \ text PRIMARY KEY, doc_id text, section text, \"\n                    f\"\
+          text text, meta jsonb, embedding vector({dim}))\")\n        if reset:\n\
+          \            cur.execute(f\"TRUNCATE {table}\")\n        for r, v in zip(rows,\
+          \ vecs):\n            cur.execute(f\"INSERT INTO {table} VALUES (%s,%s,%s,%s,%s,%s::vector)\
+          \ ON CONFLICT (id) DO UPDATE \"\n                        f\"SET text=EXCLUDED.text,\
+          \ embedding=EXCLUDED.embedding\",\n                        (r[\"id\"], r[\"\
+          doc_id\"], r[\"section\"], r[\"text\"],\n                         json.dumps({\"\
+          embedding_model\": embedding_model}),\n                         \"[\" +\
+          \ \",\".join(f\"{x:.6f}\" for x in v) + \"]\"))\n        cur.execute(f\"\
+          CREATE INDEX IF NOT EXISTS {table}_hnsw ON {table} USING hnsw (embedding\
+          \ vector_cosine_ops)\")\n    print(f\"indexed {len(rows)} chunks into {table}\"\
+          )\n    return len(rows)\n\n"
+        image: registry.access.redhat.com/ubi9/python-311:latest
+        resources:
+          cpuLimit: 2.0
+          memoryLimit: 4.0
+          resourceCpuLimit: '2'
+          resourceMemoryLimit: 4G
+    exec-embed-and-index-2:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - embed_and_index
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'httpx==0.*'\
+          \ 'psycopg[binary]==3.*'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef embed_and_index(chunks: dsl.Input[dsl.Artifact], embedding_model:\
+          \ str, embedding_base_url: str,\n                    collection: str, reset:\
+          \ bool) -> int:\n    \"\"\"Embeds with the in-cluster OpenAI-compatible\
+          \ endpoint (UC15's granite-embedding), the same one\n    the query side\
+          \ uses - vectors from different embedders are not comparable. Blank URL\
+          \ = local\n    sentence-transformers (installed on demand).\"\"\"\n    import\
+          \ json, math, os, re, subprocess, sys\n    import psycopg\n    rows = [json.loads(line)\
+          \ for line in open(chunks.path)]\n    texts = [r[\"text\"] for r in rows]\n\
+          \    if embedding_base_url:\n        import httpx\n        vecs = []\n \
+          \       for i in range(0, len(texts), 32):\n            r = httpx.post(embedding_base_url.rstrip(\"\
+          /\") + \"/embeddings\", timeout=120,\n                           json={\"\
+          model\": embedding_model, \"input\": texts[i:i + 32]})\n            r.raise_for_status()\n\
+          \            for d in sorted(r.json()[\"data\"], key=lambda d: d[\"index\"\
+          ]):\n                n = math.sqrt(sum(x * x for x in d[\"embedding\"]))\
+          \ or 1.0\n                vecs.append([x / n for x in d[\"embedding\"]])\n\
+          \    else:\n        subprocess.check_call([sys.executable, \"-m\", \"pip\"\
+          , \"install\", \"-q\", \"sentence-transformers==3.*\"])\n        from sentence_transformers\
+          \ import SentenceTransformer\n        vecs = SentenceTransformer(embedding_model).encode(texts,\
+          \ normalize_embeddings=True, batch_size=32).tolist()\n    table = re.sub(r\"\
+          [^a-z0-9_]\", \"_\", collection.lower())\n    dim = len(vecs[0])\n    with\
+          \ psycopg.connect(os.environ[\"PGVECTOR_DSN\"], autocommit=True) as conn,\
+          \ conn.cursor() as cur:\n        cur.execute(\"CREATE EXTENSION IF NOT EXISTS\
+          \ vector\")\n        cur.execute(f\"CREATE TABLE IF NOT EXISTS {table} (id\
+          \ text PRIMARY KEY, doc_id text, section text, \"\n                    f\"\
+          text text, meta jsonb, embedding vector({dim}))\")\n        if reset:\n\
+          \            cur.execute(f\"TRUNCATE {table}\")\n        for r, v in zip(rows,\
+          \ vecs):\n            cur.execute(f\"INSERT INTO {table} VALUES (%s,%s,%s,%s,%s,%s::vector)\
+          \ ON CONFLICT (id) DO UPDATE \"\n                        f\"SET text=EXCLUDED.text,\
+          \ embedding=EXCLUDED.embedding\",\n                        (r[\"id\"], r[\"\
+          doc_id\"], r[\"section\"], r[\"text\"],\n                         json.dumps({\"\
+          embedding_model\": embedding_model}),\n                         \"[\" +\
+          \ \",\".join(f\"{x:.6f}\" for x in v) + \"]\"))\n        cur.execute(f\"\
+          CREATE INDEX IF NOT EXISTS {table}_hnsw ON {table} USING hnsw (embedding\
+          \ vector_cosine_ops)\")\n    print(f\"indexed {len(rows)} chunks into {table}\"\
+          )\n    return len(rows)\n\n"
+        image: registry.access.redhat.com/ubi9/python-311:latest
+        resources:
+          cpuLimit: 2.0
+          memoryLimit: 4.0
+          resourceCpuLimit: '2'
+          resourceMemoryLimit: 4G
+    exec-fetch-corpus:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - fetch_corpus
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.3'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef fetch_corpus(git_url: str, git_ref: str, subdir: str, corpus:\
+          \ dsl.Output[dsl.Artifact]):\n    import shutil, subprocess, tempfile, os\n\
+          \    tmp = tempfile.mkdtemp()\n    subprocess.run([\"git\", \"clone\", \"\
+          --depth\", \"1\", \"--branch\", git_ref, git_url, tmp], check=True)\n  \
+          \  src = os.path.join(tmp, subdir)\n    shutil.copytree(src, corpus.path)\n\
+          \    files = [f for f in os.listdir(corpus.path) if f.lower().endswith((\"\
+          .md\", \".txt\", \".pdf\"))]\n    corpus.metadata[\"files\"] = len(files)\n\
+          \    print(f\"fetched {len(files)} files from {git_url}@{git_ref}/{subdir}\"\
+          )\n\n"
+        image: registry.access.redhat.com/ubi9/python-311:latest
+pipelineInfo:
+  description: Ingest a document corpus into pgvector for RAG
+  name: rag-ingestion
+root:
+  dag:
+    tasks:
+      condition-branches-1:
+        componentRef:
+          name: comp-condition-branches-1
+        dependentTasks:
+        - fetch-corpus
+        inputs:
+          artifacts:
+            pipelinechannel--fetch-corpus-corpus:
+              taskOutputArtifact:
+                outputArtifactKey: corpus
+                producerTask: fetch-corpus
+          parameters:
+            pipelinechannel--chunk_overlap:
+              componentInputParameter: chunk_overlap
+            pipelinechannel--chunk_size:
+              componentInputParameter: chunk_size
+            pipelinechannel--chunk_strategy:
+              componentInputParameter: chunk_strategy
+            pipelinechannel--collection:
+              componentInputParameter: collection
+            pipelinechannel--embedding_base_url:
+              componentInputParameter: embedding_base_url
+            pipelinechannel--embedding_model:
+              componentInputParameter: embedding_model
+            pipelinechannel--reset:
+              componentInputParameter: reset
+            pipelinechannel--use_docling:
+              componentInputParameter: use_docling
+        taskInfo:
+          name: condition-branches-1
+      fetch-corpus:
+        cachingOptions: {}
+        componentRef:
+          name: comp-fetch-corpus
+        inputs:
+          parameters:
+            git_ref:
+              componentInputParameter: git_ref
+            git_url:
+              componentInputParameter: git_url
+            subdir:
+              componentInputParameter: subdir
+        taskInfo:
+          name: fetch-corpus
+  inputDefinitions:
+    parameters:
+      chunk_overlap:
+        defaultValue: 40.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      chunk_size:
+        defaultValue: 200.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      chunk_strategy:
+        defaultValue: markdown
+        isOptional: true
+        parameterType: STRING
+      collection:
+        defaultValue: policies
+        isOptional: true
+        parameterType: STRING
+      embedding_base_url:
+        defaultValue: http://granite-embedding-predictor.ai-models.svc.cluster.local:8080/v1
+        isOptional: true
+        parameterType: STRING
+      embedding_model:
+        defaultValue: granite-embedding-125m-english
+        isOptional: true
+        parameterType: STRING
+      git_ref:
+        defaultValue: main
+        isOptional: true
+        parameterType: STRING
+      git_url:
+        defaultValue: https://github.com/CHANGE-ME/rhoai-prod-app.git
+        isOptional: true
+        parameterType: STRING
+      reset:
+        defaultValue: true
+        isOptional: true
+        parameterType: BOOLEAN
+      subdir:
+        defaultValue: data/policies
+        isOptional: true
+        parameterType: STRING
+      use_docling:
+        defaultValue: false
+        isOptional: true
+        parameterType: BOOLEAN
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.3
+---
+platforms:
+  kubernetes:
+    deploymentSpec:
+      executors:
+        exec-embed-and-index:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: PGVECTOR_DSN
+              secretKey: PGVECTOR_DSN
+            optional: false
+            secretName: pgvector
+            secretNameParameter:
+              runtimeValue:
+                constant: pgvector
+        exec-embed-and-index-2:
+          secretAsEnv:
+          - keyToEnv:
+            - envVar: PGVECTOR_DSN
+              secretKey: PGVECTOR_DSN
+            optional: false
+            secretName: pgvector
+            secretNameParameter:
+              runtimeValue:
+                constant: pgvector

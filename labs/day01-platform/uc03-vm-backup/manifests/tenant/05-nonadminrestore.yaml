@@ -1,0 +1,9 @@
+# Applied by restore-test.sh after the VM is deleted.
+apiVersion: oadp.openshift.io/v1alpha1
+kind: NonAdminRestore
+metadata:
+  name: ${WORKLOAD_APP}-restore
+  namespace: ${TENANT_NS}
+spec:
+  restoreSpec:
+    backupName: ${WORKLOAD_APP}-manual

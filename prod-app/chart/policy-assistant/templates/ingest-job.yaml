@@ -1,0 +1,40 @@
+{{- if and .Values.ingest.enabled (eq .Values.config.retriever "pgvector") }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "pa.fullname" . }}-ingest
+  labels: {{- include "pa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingest
+  annotations:
+    # Helm hook; Argo CD maps this to a PostSync hook.
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels: {{- include "pa.labels" . | nindent 8 }}
+        app.kubernetes.io/component: ingest
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: ingest
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["python", "-m", "app.ingest"]
+          envFrom:
+            - configMapRef: {name: {{ include "pa.fullname" . }}}
+            - secretRef: {name: {{ include "pa.secretName" . }}}
+          {{- if .Values.postgres.enabled }}
+          env:
+            {{- include "pa.pgEnv" . | nindent 12 }}
+          {{- end }}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            {{- include "pa.securityContext" . | nindent 12 }}
+{{- end }}

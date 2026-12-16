@@ -1,0 +1,15 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "NodeFilesystemAlmostOutOfSpace",
+    "severity": "critical",
+    "instance": "worker-2.lab.example.com",
+    "mountpoint": "/var",
+    "node": "worker-2"
+  },
+  "annotations": {
+    "summary": "Filesystem /var on worker-2 has 3% space left",
+    "description": "Container image layers and logs are filling /var. Kubelet image GC threshold is not freeing enough space."
+  },
+  "startsAt": "2026-12-15T09:20:00Z"
+}
