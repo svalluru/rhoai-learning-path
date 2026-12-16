@@ -97,18 +97,23 @@ Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` 
    - What this step does: LMEval runs standard benchmarks against the model; the CR shows progress and the final scores the gate uses.
    - Look for: State Complete, reason Succeeded; tasks arc_easy, hellaswag, truthfulqa_mc2.
    - Expect: arc_easy 0.765, hellaswag acc_norm 0.71, truthfulqa_mc2 0.597. If it stays Scheduled after the pod says 'job completed', nudge it (see UC11 README).
-2. **OpenShift AI dashboard:** Dashboard -> Develop & train -> Evaluations, project ai-eval. _(checked in the browser on the lab cluster)_
+2. **OpenShift AI dashboard:** Develop & train -> Evaluations, project ai-eval -> Start evaluation run -> Benchmark -> pick a benchmark (e.g. Basic science Q&A) -> Select benchmark. _(checked in the browser on the lab cluster)_
    - Open: `https://rh-ai.${APPS_DOMAIN}/evaluation/ai-eval`
-   - What this step does: The dashboard's place to run evaluations from the UI; useful to compare with the scripted benchmarks.
-   - Look for: The Evaluations page (Tech Preview) with a 'Start evaluation run' button. LMEvalJobs created from YAML (like predeploy-gate) are not listed here.
+   - What this step does: Runs a benchmark from the UI and records it as an MLflow experiment, so results are comparable over time.
+   - Look for: The 'Start evaluation run' form: Evaluation name, MLflow Experiment, Source, Model, Benchmark.
    - Input:
 
      ```
-     Optional: Start evaluation run -> pick a deployed model and a benchmark to compare with the CR results.
+     MLflow Experiment: Create new experiment 'EvalHub'. Model: Other (External endpoint). Model name: granite-3-1-8b-instruct. Endpoint URL: http://granite-3-1-8b-instruct-predictor.ai-models.svc.cluster.local:8080/v1. API key secret name: empty. Then Start evaluation run.
      ```
 
-   - Expect: 'No evaluation runs' until you start one from this page; the lab's results are in the LMEvalJob CR (step 1).
-3. **OpenShift console:** Jobs -> guidellm-benchmark -> Logs (the rate sweep). _(checked in the browser on the lab cluster)_
+   - Expect: The run appears under Evaluations; its metrics land in Develop & train -> Experiments -> EvalHub. Needs MLflow (enabled on the lab cluster; see UC11's admin/mlflow.yaml). Models deployed in other projects are not in the Model list, hence the external endpoint.
+3. **OpenShift AI dashboard:** Develop & train -> Experiments, Project ai-eval (EvalHub records into this project's MLflow workspace). _(checked in the browser on the lab cluster)_
+   - Open: `https://rh-ai.${APPS_DOMAIN}/develop-train/mlflow/experiments/ai-eval`
+   - What this step does: MLflow keeps every evaluation run with its parameters and metrics, so you can compare models and runs over time.
+   - Look for: The MLflow experiments list for ai-eval and a 'Launch MLflow' link for the full MLflow UI.
+   - Expect: Experiment 'EvalHub' appears after your first UI evaluation run (step 2), with one run per evaluation. Before that it says 'Create your first experiment'.
+4. **OpenShift console:** Jobs -> guidellm-benchmark -> Logs (the rate sweep). _(checked in the browser on the lab cluster)_
    - Open: `https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/jobs/guidellm-benchmark/logs`
    - What this step does: GuideLLM measures latency and throughput at increasing request rates: the performance half of the gate.
    - Look for: The end of the log is the JSON report; the log viewer shows the last lines, so use the summary command below for a readable table.
@@ -119,7 +124,7 @@ Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` 
      ```
 
    - Expect: Up to ~1.3 req/s with TTFT p95 under 430 ms.
-4. **Terminal (repo root):** Run the gate decision.
+5. **Terminal (repo root):** Run the gate decision.
    - What this step does: Combines accuracy, latency and benchmark scores into one pass/fail decision before a model is promoted.
    - Input:
 

@@ -201,15 +201,27 @@ uc11:
     - predeploy-gate
   - where: dashboard
     url: https://rh-ai.${APPS_DOMAIN}/evaluation/ai-eval
-    do: Dashboard -> Develop & train -> Evaluations, project ai-eval.
-    why: The dashboard's place to run evaluations from the UI; useful to compare with the scripted benchmarks.
-    look_for: The Evaluations page (Tech Preview) with a 'Start evaluation run' button. LMEvalJobs created from YAML (like predeploy-gate) are
-      not listed here.
-    input: 'Optional: Start evaluation run -> pick a deployed model and a benchmark to compare with the CR results.'
-    expect: '''No evaluation runs'' until you start one from this page; the lab''s results are in the LMEvalJob CR (step 1).'
-    check:
+    do: Develop & train -> Evaluations, project ai-eval -> Start evaluation run -> Benchmark -> pick a benchmark (e.g. Basic science Q&A) -> Select
+      benchmark.
+    why: Runs a benchmark from the UI and records it as an MLflow experiment, so results are comparable over time.
+    look_for: 'The ''Start evaluation run'' form: Evaluation name, MLflow Experiment, Source, Model, Benchmark.'
+    input: 'MLflow Experiment: Create new experiment ''EvalHub''. Model: Other (External endpoint). Model name: granite-3-1-8b-instruct. Endpoint
+      URL: http://granite-3-1-8b-instruct-predictor.ai-models.svc.cluster.local:8080/v1. API key secret name: empty. Then Start evaluation run.'
+    expect: The run appears under Evaluations; its metrics land in Develop & train -> Experiments -> EvalHub. Needs MLflow (enabled on the lab
+      cluster; see UC11's admin/mlflow.yaml). Models deployed in other projects are not in the Model list, hence the external endpoint.
+    check: &id001
     - Evaluations
     - Start evaluation run
+  - where: dashboard
+    url: https://rh-ai.${APPS_DOMAIN}/develop-train/mlflow/experiments/ai-eval
+    do: Develop & train -> Experiments, Project ai-eval (EvalHub records into this project's MLflow workspace).
+    why: MLflow keeps every evaluation run with its parameters and metrics, so you can compare models and runs over time.
+    look_for: The MLflow experiments list for ai-eval and a 'Launch MLflow' link for the full MLflow UI.
+    expect: Experiment 'EvalHub' appears after your first UI evaluation run (step 2), with one run per evaluation. Before that it says 'Create
+      your first experiment'.
+    check:
+    - Experiments
+    - Launch MLflow
   - where: console
     url: https://console-openshift-console.${APPS_DOMAIN}/k8s/ns/ai-eval/jobs/guidellm-benchmark/logs
     do: Jobs -> guidellm-benchmark -> Logs (the rate sweep).
@@ -617,13 +629,15 @@ uc32:
     - safe-llama-scout-17b
   - where: dashboard
     url: https://rh-ai.${APPS_DOMAIN}/evaluation/ai-eval
-    do: Dashboard -> Develop & train -> Evaluations, project ai-eval.
-    why: The dashboard's place to start and compare evaluations from the UI.
-    look_for: The Evaluations page backed by EvalHub (UC32 deployed it). YAML-created LMEvalJobs are not listed.
-    input: 'Optional: Start evaluation run for llama-scout-17b and compare with the CR scores.'
-    expect: '''No evaluation runs'' until you start one here.'
-    check:
-    - Evaluations
+    do: Develop & train -> Evaluations, project ai-eval -> Start evaluation run -> Benchmark -> pick a benchmark (e.g. Basic science Q&A) -> Select
+      benchmark.
+    why: Starts and compares evaluations from the UI; each run is tracked in MLflow.
+    look_for: 'The ''Start evaluation run'' form: Evaluation name, MLflow Experiment, Source, Model, Benchmark.'
+    input: 'MLflow Experiment: Create new experiment ''EvalHub''. Model: Other (External endpoint). Model name: llama-scout-17b. Endpoint URL:
+      http://llama-scout-17b-predictor.ai-models.svc.cluster.local:8080/v1. API key secret name: empty. Then Start evaluation run.'
+    expect: The run appears under Evaluations; its metrics land in Develop & train -> Experiments -> EvalHub. Needs MLflow (enabled on the lab
+      cluster; see UC11's admin/mlflow.yaml). Models deployed in other projects are not in the Model list, hence the external endpoint.
+    check: *id001
 uc33:
   steps:
   - where: console

@@ -59,6 +59,13 @@ if [[ "$TARGET" == local ]]; then
   step_sh "Read the GuideLLM summary" "One row per sweep step (synchronous, throughput, then constant rates): req/s, TTFT, ITL, tokens/s. The highest rate whose TTFT p95 still meets the SLA is the sustainable rate." \
     "oc logs job/guidellm-benchmark -n $NS_EVAL | python $(rel "$UC/scripts/guidellm_summary.py")"
 fi
+# ---- optional: run evaluations from the dashboard (needs MLflow) ------------------
+admin_step() { if [[ "$AUTO" == 1 && "${ALLOW_ADMIN:-0}" != 1 ]]; then warn "skipping admin step '$1' (set ALLOW_ADMIN=1)"; else step_sh "$@"; fi; }
+if [[ "$(oc get datasciencecluster -o jsonpath='{.items[0].spec.components.mlflowoperator.managementState}' 2>/dev/null)" != Managed ]] || ! oc get mlflows.mlflow.opendatahub.io mlflow >/dev/null 2>&1; then
+  admin_step "(cluster admin, optional) Enable MLflow for the dashboard's Evaluations page" \
+    "Develop & train -> Evaluations records each run as an MLflow experiment; without MLflow the form shows 'Error loading experiments'. This enables the DSC component, creates a lab-sized MLflow server (SQLite + 10 Gi PVC) and gives EvalHub (UC32) the tracking URI. Uses ~3 pods: check headroom on single-node clusters." \
+    "oc patch datasciencecluster default-dsc --type merge -p '{\"spec\":{\"components\":{\"mlflowoperator\":{\"managementState\":\"Managed\"}}}}' && sleep 30 && oc apply -f $(rel "$UC/admin/mlflow.yaml") && oc wait mlflows.mlflow.opendatahub.io/mlflow --for=condition=Available --timeout=600s && { oc get evalhub evalhub -n $NS_EVAL >/dev/null 2>&1 && oc patch evalhub evalhub -n $NS_EVAL --type merge -p '{\"spec\":{\"env\":[{\"name\":\"MLFLOW_TRACKING_URI\",\"value\":\"https://mlflow.redhat-ods-applications.svc:8443/mlflow\"}]}}' || echo 'EvalHub not deployed yet (UC32): set MLFLOW_TRACKING_URI on it later'; }"
+fi
 if [[ "${HAS_TEKTON}" == true ]]; then
   step "Install the gate as a Tekton pipeline (optional)" \
     "So every model promotion runs the same checks. Start it with: tkn pipeline start predeploy-gate -n $NS_EVAL ..." \

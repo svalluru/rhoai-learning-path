@@ -99,3 +99,17 @@ Fixes made while getting there:
 - **Single-node pod limit (250).** With every Day 4-10 lab left running, the node reached 250 running pods and new pods stayed Pending ("Too many pods"). Freed slots by nudging a stuck LMEvalJob (its pod was still Running), scaling the UC36 collector 2 -> 1 and the UC22 supervisor 2 -> 1. Raising maxPods needs a KubeletConfig change that reboots the node, so it was not done.
 - **TrustyAI LMEvalJob race (seen 3 times).** A pod-creation conflict on the first reconcile leaves the CR `Scheduled` after the driver logs "job completed"; an annotation nudges it to Complete. UC11 and UC32 now detect and handle it.
 - **Transient API DNS failures.** Twice `oc` could not resolve the API host for 1-3 minutes while `dig` could (macOS resolver cache); retrying works.
+
+## Follow-up: Evaluations page (dashboard)
+
+The dashboard's Develop & train -> Evaluations form showed "Error loading experiments": it records runs in
+MLflow, which was disabled (DSC `mlflowoperator: Removed`), and EvalHub logged "MLFlow tracking URI is not set".
+Fixed with the user's approval:
+- DSC `mlflowoperator: Managed`; MLflow server from `labs/day04-eval-cost-obs/uc11-predeploy-gate/admin/mlflow.yaml`
+  (SQLite + 10 Gi PVC) -> Available, MLflow 3.14.0.
+- EvalHub CR `spec.env` MLFLOW_TRACKING_URI=https://mlflow.redhat-ods-applications.svc:8443/mlflow -> "MLFlow tracking enabled".
+- Result: the form loads experiments; the menu gained Develop & train -> Experiments (MLflow, per project).
+- The Model list only shows models deployed in the selected project, so for ai-eval use "Other (External endpoint)"
+  with the in-cluster Granite URL (see the UC11 UI walkthrough).
+- To make pod room on the 250-pod node: `docling-serve` (ai-data) and `aiops-agent` (ai-agents) scaled to 0
+  (`oc scale --replicas=1` to restore).

@@ -1,0 +1,17 @@
+# ADMIN STEP (cluster-scoped). The dashboard's Evaluations page (UC11/UC32) records every run as an
+# MLflow experiment; without an MLflow server it shows "Error loading experiments" and EvalHub logs
+# "MLFlow tracking URI is not set". Prerequisite: DSC spec.components.mlflowoperator.managementState: Managed.
+# Lab-sized: SQLite metadata + served artifacts on one PVC. Use PostgreSQL + S3 for anything real.
+apiVersion: mlflow.opendatahub.io/v1
+kind: MLflow
+metadata:
+  name: mlflow
+spec:
+  backendStoreUri: "sqlite:////mlflow/mlflow.db"
+  serveArtifacts: true
+  artifactsDestination: "file:///mlflow/artifacts"
+  storage:
+    accessModes: ["ReadWriteOnce"]
+    resources:
+      requests:
+        storage: 10Gi

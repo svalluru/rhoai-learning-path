@@ -93,11 +93,16 @@ Follow these in the browser to see what the lab built. Replace `${APPS_DOMAIN}` 
    - What this step does: One evaluation job per pillar (correctness, safety, fairness, robustness) gives a rounded view of the model.
    - Look for: State Complete for the Scout jobs; the DeepSeek gsm8k job Failed (remote endpoint drops long reasoning requests).
    - Expect: Scout passes every measured check.
-2. **OpenShift AI dashboard:** Dashboard -> Develop & train -> Evaluations, project ai-eval. _(checked in the browser on the lab cluster)_
+2. **OpenShift AI dashboard:** Develop & train -> Evaluations, project ai-eval -> Start evaluation run -> Benchmark -> pick a benchmark (e.g. Basic science Q&A) -> Select benchmark. _(checked in the browser on the lab cluster)_
    - Open: `https://rh-ai.${APPS_DOMAIN}/evaluation/ai-eval`
-   - What this step does: The dashboard's place to start and compare evaluations from the UI.
-   - Look for: The Evaluations page backed by EvalHub (UC32 deployed it). YAML-created LMEvalJobs are not listed.
-   - Try: Optional: Start evaluation run for llama-scout-17b and compare with the CR scores.
-   - Expect: 'No evaluation runs' until you start one here.
+   - What this step does: Starts and compares evaluations from the UI; each run is tracked in MLflow.
+   - Look for: The 'Start evaluation run' form: Evaluation name, MLflow Experiment, Source, Model, Benchmark.
+   - Input:
+
+     ```
+     MLflow Experiment: Create new experiment 'EvalHub'. Model: Other (External endpoint). Model name: llama-scout-17b. Endpoint URL: http://llama-scout-17b-predictor.ai-models.svc.cluster.local:8080/v1. API key secret name: empty. Then Start evaluation run.
+     ```
+
+   - Expect: The run appears under Evaluations; its metrics land in Develop & train -> Experiments -> EvalHub. Needs MLflow (enabled on the lab cluster; see UC11's admin/mlflow.yaml). Models deployed in other projects are not in the Model list, hence the external endpoint.
 
 <!-- ui-walkthrough:end -->
