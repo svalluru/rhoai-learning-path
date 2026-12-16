@@ -72,7 +72,19 @@ async def main() -> None:
             await asyncio.sleep(1 / a.high_rate)
         await asyncio.gather(*tasks)
 
-    await asyncio.gather(high_driver(), *(low_worker() for _ in range(a.low_concurrency)))
+    async def progress():
+        # The run is silent otherwise for ~3.5 min (duration + the last slow batch calls): show it's alive.
+        t0 = time.time()
+        while time.time() < stop:
+            await asyncio.sleep(15)
+            done = {t: sum(1 for r in res if r["tier"] == t) for t in ("high", "low")}
+            errs = sum(1 for r in res if not r["ok"])
+            print(f"  {int(time.time() - t0):>4}s  done: high={done['high']} low={done['low']} errors={errs}", flush=True)
+        print("  load finished; waiting for in-flight batch requests to complete (up to a few minutes)...", flush=True)
+
+    print(f"{mode}: {a.low_concurrency} batch clients + {a.high_rate}/s interactive for {a.duration}s "
+          f"(interactive starts after 15 s). Progress every 15 s; results table at the end.", flush=True)
+    await asyncio.gather(progress(), high_driver(), *(low_worker() for _ in range(a.low_concurrency)))
 
     rows = []
     for tier in ("high", "low"):
