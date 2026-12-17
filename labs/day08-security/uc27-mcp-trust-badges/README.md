@@ -62,10 +62,10 @@ URL swaps, and tools that were not verified/reviewed.
    The catalog card shows the same badges. (Admin alternative: ConfigMap mcp-catalog-sources in rhoai-model-registries.)
 
 9. **Experiment: add a write tool**
-   `oc set env deploy/policy-docs-mcp -n ai-agents ENABLE_WRITE_TOOLS=true`, then re-run step 4 (verifier).
+   `oc set env deploy/policy-docs-mcp -n ai-agents ENABLE_WRITE_TOOLS=true`, then re-run step 5 (verifier).
    Live result: `read_only_tools` fails (`mutating tools: ['update_policy']`). Unsigned, the server had
    development access only, and now it's denied everywhere.
-10. **Undo it:** `oc set env deploy/policy-docs-mcp -n ai-agents ENABLE_WRITE_TOOLS-`, then re-run step 4.
+10. **Undo it:** `oc set env deploy/policy-docs-mcp -n ai-agents ENABLE_WRITE_TOOLS-`, then re-run step 5.
 
 ## VERIFY items
 - `manifests/30-image-policy.yaml.tpl`: ImagePolicy API version for your OpenShift release.
