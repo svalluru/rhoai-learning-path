@@ -24,7 +24,9 @@ export AUTORAG_S3_ACCESS_KEY="$(oc get secret ds-pipeline-s3-dspa -n "$NS_DATA" 
 export AUTORAG_S3_SECRET_KEY="$(oc get secret ds-pipeline-s3-dspa -n "$NS_DATA" -o jsonpath='{.data.secretkey}' | base64 -d)"
 export AUTORAG_S3_ENDPOINT="${AUTORAG_S3_ENDPOINT:-http://minio-dspa.${NS_DATA}.svc.cluster.local:9000}"
 export AUTORAG_S3_BUCKET="${AUTORAG_S3_BUCKET:-autorag}"
-apply_tpl "$UC/manifests/01-s3-connection.yaml" >/dev/null
+# Server-side apply: refreshes the keys when the DSPA is re-created, and never copies them into the
+# last-applied-configuration annotation (plain oc apply would).
+apply_tpl "$UC/manifests/01-s3-connection.yaml" --server-side --force-conflicts --field-manager=lab-secrets >/dev/null
 oc create configmap autorag-corpus -n "$NS_DATA" --from-file="$CORPUS" \
   --from-file=eval-dataset.json="$UC/results/eval-dataset.json" --dry-run=client -o yaml | oc apply -f - >/dev/null
 ok "S3 connection 'autorag-docs' and ConfigMap 'autorag-corpus' are in $NS_DATA"

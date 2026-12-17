@@ -39,3 +39,27 @@ spec:
       volumes:
         - name: corpus
           configMap: {name: autorag-corpus}
+---
+# The DSPA operator (RHOAI 3.6) puts a NetworkPolicy on its MinIO that only admits pipeline pods and the
+# pipeline API server; anything else hangs on connect. NetworkPolicies are additive, so this one opens
+# MinIO's S3 port to the upload Job above and to the dashboard's AutoRAG UI (it browses the same bucket),
+# without touching the operator-managed policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio-dspa-autorag-access
+  namespace: ${NS_DATA}
+spec:
+  podSelector:
+    matchLabels: {app: minio-dspa, component: data-science-pipelines}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {batch.kubernetes.io/job-name: autorag-upload}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: redhat-ods-applications}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: autorag}
+      ports:
+        - {port: 9000, protocol: TCP}
