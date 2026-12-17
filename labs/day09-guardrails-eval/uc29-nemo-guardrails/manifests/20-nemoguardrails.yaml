@@ -32,3 +32,14 @@ spec:
     - name: OPENAI_API_BASE
       valueFrom:
         secretKeyRef: {name: remote-llm, key: LLM_BASE_URL}
+  # RHOAI 3.6: the operator always creates a NetworkPolicy that admits only callers in this namespace
+  # (plus routers and the AI Gateway). Cross-namespace callers must be listed here, or their connections
+  # time out. The capstone app (Day 10, UC38) calls the public listener from ${NS_PROD}. The CRD needs a
+  # non-empty podSelector, so add one entry per calling app (port-forwards from a laptop are not affected).
+  # (RHOAI 3.5.6 has no spec.networkPolicy: delete this block there.)
+  networkPolicy:
+    additionalIngress:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: ${NS_PROD}}
+        podSelector:
+          matchLabels: {app.kubernetes.io/name: policy-assistant}
