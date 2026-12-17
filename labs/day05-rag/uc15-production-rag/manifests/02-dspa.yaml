@@ -11,7 +11,9 @@ spec:
     deploy: true
     enableSamplePipeline: false
   persistenceAgent: {deploy: true}
-  scheduledWorkflow: {deploy: true}
+  # No recurring KFP runs in these labs (UC18 schedules with a plain CronJob), so skip the
+  # ScheduledWorkflow controller: one pod less on a single node near its 250-pod limit.
+  scheduledWorkflow: {deploy: false}
   objectStorage:
     # Lab-grade MinIO. In production point externalStorage at ODF/S3 instead.
     minio:
