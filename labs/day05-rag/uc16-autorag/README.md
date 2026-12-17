@@ -8,7 +8,7 @@ AutoRAG in OpenShift AI (Tech Preview from 3.5) runs on Kubeflow Pipelines with 
 - UC15 (pgvector, DSPA MinIO, and the `granite-embedding` model labelled as a Gen AI asset).
 - **AutoRAG is present on this cluster.** The dashboard runs an `autorag-ui` module (image `odh-mod-arch-autorag`, pipeline image `odh-autorag`), and `OdhDashboardConfig` has `genAiStudio: true`. No DSC flag is needed on 3.5.6.
 - Generation model: a model registered as a Gen AI asset, such as your `llama-32-3b-instruct` in `my-first-model` (label `opendatahub.io/genai-asset: "true"`).
-- If the AutoRAG wizard asks for a Llama Stack/OGX server, a cluster admin must enable the DSC `ogx` component, which is Removed here. The local sweep needs none of this.
+- **RHOAI 3.6 wizard needs a MaaS connection, not OGX.** It asks for one OpenAI-compatible **HTTPS** base URL (reachable from outside the cluster; `svc.cluster.local` addresses are rejected) plus an API key, and picks both the generation and the embedding model from that server's `/v1/models` list. On this cluster nothing qualifies: the remote MaaS in `.env` has no embedding model and `granite-embedding` is internal-only. Options: put one OpenAI-compatible proxy (e.g. LiteLLM) with a Route in front of a chat model and `granite-embedding`, or skip the platform run and use the local sweep (steps 6-8), which needs none of this.
 
 ## Walkthrough
 `./run.sh` does the plumbing (AutoRAG eval dataset, S3 connection `autorag-docs` from UC15's MinIO, corpus ConfigMap, rendered manifests) and prints these steps for you to run; `./run.sh --auto` runs them unattended (the dashboard run stays manual). Run the commands from the repo root, in one shell.
@@ -34,7 +34,7 @@ AutoRAG in OpenShift AI (Tech Preview from 3.5) runs on Kubeflow Pipelines with 
    oc get job autorag-upload -n ai-data -w
    ```
 5. **Run the platform AutoRAG (dashboard, manual)**
-   Gen AI studio -> AutoRAG -> create a run in project ai-data. Generation model: a Gen AI asset model (your llama-32-3b-instruct in my-first-model is one; the remote MaaS models appear if registered as MaaS models). Embedding model: granite-embedding (UC15, labelled as a Gen AI asset). Data: connection autorag-docs, prefix policies/documents/. Eval: policies/eval-dataset.json. Vector store: pgvector. If the wizard asks for a Llama Stack/OGX server, that component is Removed on this cluster (DSC spec.components.ogx) - a cluster admin must enable it. Watch the run's KFP pipeline under Data science pipelines -> Runs.
+   Gen AI studio -> AutoRAG -> create a run in project ai-data. MaaS connection (RHOAI 3.6): one HTTPS OpenAI-compatible base URL + API key whose /v1/models lists both a chat model and an embedding model (internal svc URLs are rejected; this cluster has no such endpoint, see Prerequisites). Data: connection autorag-docs, prefix policies/documents/. Eval: policies/eval-dataset.json. Vector store: pgvector. Optional on this cluster: skip to the local sweep below. Watch the run's KFP pipeline under Data science pipelines -> Runs.
    ```bash
    echo https://data-science-gateway.<apps-domain>
    ```

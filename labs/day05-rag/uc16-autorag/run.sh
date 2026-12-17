@@ -46,7 +46,7 @@ watch_step "Wait for the upload" "Complete in <1 min; then read the listing with
   "oc get job autorag-upload -n $NS_DATA -w" \
   "oc wait --for=condition=complete job/autorag-upload -n $NS_DATA --timeout=10s" 300
 step_sh "Run the platform AutoRAG (dashboard, manual)" \
-  "Gen AI studio -> AutoRAG -> create a run in project $NS_DATA. Generation model: a Gen AI asset model (your llama-32-3b-instruct in my-first-model is one; the remote MaaS models appear if registered as MaaS models). Embedding model: granite-embedding (UC15, labelled as a Gen AI asset). Data: connection autorag-docs, prefix $AUTORAG_PREFIX/documents/. Eval: $AUTORAG_PREFIX/eval-dataset.json. Vector store: pgvector. If the wizard asks for a Llama Stack/OGX server, that component is Removed on this cluster (DSC spec.components.ogx) - a cluster admin must enable it. Watch the run's KFP pipeline under Data science pipelines -> Runs." \
+  "Gen AI studio -> AutoRAG -> create a run in project $NS_DATA. MaaS connection (RHOAI 3.6): one HTTPS OpenAI-compatible base URL + API key whose /v1/models lists both a chat model and an embedding model (internal svc URLs are rejected; this cluster has no such endpoint, see Prerequisites). Data: connection autorag-docs, prefix $AUTORAG_PREFIX/documents/. Eval: $AUTORAG_PREFIX/eval-dataset.json. Vector store: pgvector. Optional on this cluster: skip to the local sweep below. Watch the run's KFP pipeline under Data science pipelines -> Runs." \
   "echo ${RHOAI_DASHBOARD_URL:-https://data-science-gateway.$APPS_DOMAIN}"
 pf_step "Port-forward the embedding service (if not still running from UC15)" "For the endpoint embedder in the sweep." \
   "$NS_MODELS" deploy/granite-embedding-predictor 18081:8080
