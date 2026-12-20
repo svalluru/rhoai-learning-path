@@ -16,7 +16,7 @@ agents:
     data: {allow: [], deny: []}
     apis:
       - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
-      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+      - {host: "${REMOTE_LLM_HOST}", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS: filled in from LLM_BASE_URL / VLLM_URL
     rate_limit_per_minute: 120
 
   research:
@@ -35,7 +35,7 @@ agents:
       deny: ["kb:policies/*salary*", "kb:policies/*-confidential.md"]
     apis:
       - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
-      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+      - {host: "${REMOTE_LLM_HOST}", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS: filled in from LLM_BASE_URL / VLLM_URL
     rate_limit_per_minute: 60
 
   code:
@@ -62,7 +62,7 @@ agents:
     data: {allow: [], deny: []}
     apis:
       - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
-      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+      - {host: "${REMOTE_LLM_HOST}", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS: filled in from LLM_BASE_URL / VLLM_URL
     rate_limit_per_minute: 60
 
   aiops:
@@ -87,7 +87,7 @@ agents:
       deny: ["k8s:*/secrets/*"]
     apis:
       - {host: "*.ai-models.svc.cluster.local", methods: [POST], paths: ["/v1/chat/completions"]}
-      - {host: "maas-rhdp.apps.maas.redhatworkshops.io", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS (.env VLLM_URL)
+      - {host: "${REMOTE_LLM_HOST}", methods: [POST], paths: ["/v1/chat/completions"]}  # remote MaaS: filled in from LLM_BASE_URL / VLLM_URL
       - {host: "aap.example.com", methods: [GET], paths: ["/api/controller/v2/job_templates/*"]}
       - {host: "aap.example.com", methods: [POST], paths: ["/api/controller/v2/job_templates/*/launch/"]}
     rate_limit_per_minute: 20

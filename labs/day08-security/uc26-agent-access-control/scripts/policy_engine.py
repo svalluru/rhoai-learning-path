@@ -61,7 +61,12 @@ class AgentPolicyEngine:
 
     @classmethod
     def from_file(cls, path: str, audit_path: str | None = None) -> "AgentPolicyEngine":
-        return cls(yaml.safe_load(Path(path).read_text()), audit_path)
+        # ${REMOTE_LLM_HOST} = host of the remote model endpoint (LLM_BASE_URL in the pods, VLLM_URL in .env),
+        # so the policy file carries no environment-specific hostname. Unset -> a host that never matches.
+        from urllib.parse import urlparse
+        url = os.getenv("LLM_BASE_URL") or os.getenv("VLLM_URL") or ""
+        host = urlparse(url).hostname or "remote-llm.invalid"
+        return cls(yaml.safe_load(Path(path).read_text().replace("${REMOTE_LLM_HOST}", host)), audit_path)
 
     # ------------------------------------------------------------ helpers
     def _audit(self, d: Decision, extra: dict | None = None) -> Decision:
