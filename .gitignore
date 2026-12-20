@@ -10,10 +10,4 @@ results/
 .DS_Store
 rendered/
 tools/.steps-cache.json
-navigator.html
-lab-guide.html
 tools/ui-verify/node_modules/
-docs/walkthrough-shots/
-
-# Generated learning pages (link local screenshots); rebuild with tools/build_usecases_page.py
-learning/*.html
