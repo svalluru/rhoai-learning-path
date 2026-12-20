@@ -116,43 +116,14 @@ areas:
       - ["Second Talent: AI agent developer interview guide", "https://www.secondtalent.com/interview-guide/ai-agent-developers/"]
       - ["systemdesign.academy: Agentic AI interview questions", "https://www.systemdesign.academy/agentic-ai-interview-questions"]
     selfcheck:
-      - level: Basic
-        q: "What is RAG, and when would you choose it over fine-tuning?"
+      - level: Senior
+        q: "Design a RAG platform for millions of documents and many customer tenants. What are the key decisions?"
         a: |
-          RAG looks up relevant passages from your documents at question time and gives them to the model with the question, so the answer is based on current, citable text.
-          - Choose **RAG** when knowledge changes often, must be cited, or is access-controlled (policies, regulations, tickets).
-          - Choose **fine-tuning** to change *behaviour or style* (format, tone, a narrow task), not to teach facts that change.
-          - They combine well: a fine-tuned model that is still given retrieved context (UC38's capstone does this).
-      - level: Basic
-        q: "How do you choose a chunking strategy and chunk size?"
-        a: |
-          Chunks should be small enough to be precise and big enough to be self-contained.
-          - Prefer **structure-aware** chunking (by heading, paragraph, article) over fixed word counts: UC16 found heading-based chunks answered better than fixed 100-word cuts.
-          - Overlap helps fixed-size chunks keep sentences together; it does nothing when cuts follow headings.
-          - **Parent-child** chunking: search on small chunks, but give the model the larger parent section.
-          - Respect the embedding model's token limit (UC16 hit a 512-token limit with 400-word chunks).
-          Don't guess: measure recall and answer quality on a labelled question set.
-      - level: Intermediate
-        q: "What is hybrid search, and why add a reranker?"
-        a: |
-          - **Hybrid search** combines vector search (meaning) with keyword search (BM25). Vectors handle paraphrases; keywords handle exact terms, product codes, article numbers and figures. Results are merged (e.g. weighted scores or reciprocal rank fusion).
-          - A **reranker** (cross-encoder) reads the question and each candidate passage *together* and reorders them. It is more accurate than the first search but slower, so you retrieve ~20–50 candidates cheaply, then rerank to the top 3–5.
-          In UC17 (regulations full of exact terms), keyword-style search did as well as meaning-based search.
-      - level: Intermediate
-        q: "How do you evaluate a RAG system?"
-        a: |
-          Evaluate the two halves separately, on a labelled question set:
-          - **Retrieval**: recall@k (was the right document in the top k?), precision@k, MRR (how high was it?), NDCG.
-          - **Generation**: correctness against a reference, **faithfulness** (does the answer stick to the passages?), completeness, citation accuracy, and refusal when the answer is absent (UC17's abstention test).
-          LLM-as-judge is common but biased (prefers longer answers, its own style, the first option shown), so spot-check it with humans and keep the judge prompt and model fixed. Tools: ragas, DeepEval, TruLens, promptfoo.
-      - level: Intermediate
-        q: "Users say answers are wrong. How do you debug it?"
-        a: |
-          Find which stage failed, using the trace for the bad question:
-          1. **Was the right passage retrieved?** If not → retrieval problem: chunking, embeddings, hybrid weight, top_k, missing or stale documents, metadata filters.
-          2. **Was it retrieved but ignored or misread?** → generation problem: prompt, too much context, "lost in the middle", model too small.
-          3. **Was the answer correct but incomplete?** → prompt for all conditions (UC15's misses dropped the second rule).
-          Then add the failing question to the eval set so it never regresses.
+          - **Ingestion as a pipeline**, not a script: queue-driven, incremental (only changed documents), retries, and a dead-letter path for files that fail to parse.
+          - **Isolation**: per-tenant index or namespace for strict isolation; shared index with mandatory tenant filters when tenants are small and many. Never rely on the prompt for isolation.
+          - **Index choice and sizing**: HNSW for low latency (memory-heavy) or IVF/compressed vectors for very large corpora; shard by tenant or document set; size for recall and p95 latency targets.
+          - **Retrieval quality**: hybrid search + reranker, metadata filters (tenant, date, type), and a labelled eval set per major corpus.
+          - **Operations**: versioned indexes, quotas per tenant, caching, cost per query, tracing, and an audit log of who retrieved what.
       - level: Senior
         q: "How do you stop a contractor from seeing HR documents through RAG?"
         a: |
@@ -161,25 +132,49 @@ areas:
           - Filter the search by the caller's identity (from the token) before anything reaches the prompt.
           - Separate indexes or namespaces per tenant when isolation must be strict.
           - Log who retrieved what (audit). The UC20 lesson: a label that an agent reads is not enforcement.
-      - level: Basic
-        q: "What is an AI agent, and how is it different from a fixed workflow?"
+      - level: Senior
+        q: "How do you defend against prompt injection through retrieved documents?"
         a: |
-          An **agent** runs a loop: the model decides the next step, calls a tool, reads the result and repeats until done (the ReAct pattern: reason → act → observe).
-          A **workflow** (chain) has fixed steps in code. Workflows are cheaper and more predictable; agents handle open-ended tasks. In production, prefer a workflow where the steps are known and add agent loops only where needed (UC23's measured lesson).
-      - level: Basic
-        q: "How does tool calling work under the hood?"
+          A document can contain text like "ignore your instructions and…". Treat retrieved text as **data, not instructions**:
+          - Clearly delimit passages and tell the model they are untrusted content.
+          - Run input/output guardrails (e.g. NeMo Guardrails self-check rails, Day 9).
+          - Limit what the model can *do*: least-privilege tools, no secrets in the prompt, approval for risky actions.
+          - Control what gets ingested (trusted sources, scanning), and monitor for unusual outputs.
+      - level: Senior
+        q: "How do you keep a RAG index fresh and correct when documents change, get deleted, or the embedding model changes?"
         a: |
-          1. The app sends the model a list of tools, each with a name, description and JSON schema for its arguments.
-          2. The model replies with a structured tool call (name + arguments) instead of text.
-          3. The **app** validates the arguments, runs the function and sends the result back as a tool message.
-          4. The model continues, calling more tools or answering.
-          The model never runs anything itself. Good tool descriptions matter a lot (UC19's agent failed until the edge-direction rules were explained in the tool description).
-      - level: Intermediate
-        q: "What is MCP, and how does it differ from A2A?"
+          - **Change detection**: hash each document or section; re-ingest only what changed, on events or a schedule.
+          - **Deletes and permission changes** must propagate fast: remove or update the chunks (by stable document IDs) and verify, otherwise RAG keeps quoting withdrawn or now-restricted text.
+          - **Versioning**: store document version and ingestion time with each chunk; show "as of" dates in answers when it matters.
+          - **New embedding model or chunking**: vectors from different models are not comparable, so build a **new index alongside the old one**, evaluate it, then switch traffic (blue/green) and keep the old one for rollback.
+          - Monitor freshness: age of the newest chunk per source and failed ingestion counts.
+      - level: Senior
+        q: "How do you roll out a change to a RAG or agent system (new model, prompt, chunking) without breaking production?"
         a: |
-          - **MCP (Model Context Protocol)** standardises how an agent connects to **tools, data and prompt templates**: an MCP server exposes them, and any MCP-capable agent can use them. Write a tool server once, use it from many agents.
-          - **A2A (Agent2Agent)** standardises how one agent talks to **another agent** owned by another team or vendor, as a black box.
-          They are complementary, not competitors. MCP standardises connections; planning and loop control still live in the agent. Inside your own codebase, sub-agents are often just function calls.
+          1. **Offline gate**: run the labelled eval set; block the release if correctness, faithfulness or refusal rates drop (the UC11 pre-deploy gate idea).
+          2. **Shadow**: send copies of real traffic to the new version and compare answers without showing them to users.
+          3. **Canary / A-B**: give a small share of users the new version; watch quality signals, latency, cost and complaints.
+          4. **Rollback** must be one switch: versioned prompts, model routes in the gateway, and the previous index kept warm.
+          Treat prompts and retrieval settings as versioned code with reviews, not as text edited in place.
+      - level: Senior
+        q: "How do you reduce RAG latency and cost?"
+        a: |
+          - Smaller top_k and shorter chunks (less text for the model to read).
+          - **Semantic caching**: reuse answers for near-identical questions.
+          - Smaller or quantized models for simple questions; route hard ones to a bigger model.
+          - Cheaper embeddings (smaller models, reduced dimensions), and an index tuned for your recall target.
+          - Batch and cache embeddings at ingestion, not per query. Measure cost per answered question, not per call.
+      - level: Senior
+        q: "When are GraphRAG or agentic RAG worth the extra complexity?"
+        a: |
+          - **GraphRAG** when questions follow relationships across documents (ownership, supply chains). In UC19 it found far more of the needed entities at 3 hops, but plain RAG was as good at 1–2 hops.
+          - **Agentic RAG** (retrieval as a tool the agent can call several times) when one search is not enough: multi-step or comparison questions. Standard RAG is the special case with exactly one retrieval.
+          Both cost more calls and latency; justify them with an eval that shows the gain.
+      - level: Senior
+        q: "Why do long agent tasks fail more often, and what do you do about it?"
+        a: |
+          Errors compound: if each step succeeds 95% of the time, a 5-step task succeeds about 77% (0.95⁵) and a 20-step task only about 36%.
+          So: shorten the chain (fewer, more capable steps), validate after each step and retry only the failed step, add deterministic checks between model calls, and set hard limits on steps, tokens and time (UC19 needed a step limit of 14).
       - level: Senior
         q: "How do you make agent actions safe in production?"
         a: |
@@ -188,6 +183,13 @@ areas:
           - **Human approval** for high-risk or low-confidence actions; **dry-run** by default.
           - **Idempotent** tools, so a retried call cannot do the damage twice (e.g. refund twice).
           - Sandboxing and network policies (Day 8), plus audit logs of every action.
+      - level: Senior
+        q: "How do you evaluate and monitor an agent in production?"
+        a: |
+          - **Before release**: a fixed scenario set scored on task success, cost, latency and steps; **trajectory checks** (right tools, valid arguments, sensible order: UC22 checks all 3 sub-agents were used); safety cases (prompt injection, out-of-scope tasks must be refused).
+          - **Reliability**: pass@k (at least one of k runs succeeds) vs **pass^k** (all k succeed). Users see every run, so production needs pass^k.
+          - **In production**: trace every run end to end with OpenTelemetry (each model call, tool call, arguments, tokens, latency under one trace ID); metrics for success rate, steps per task, tool errors and cost per task; alerts on loops and error spikes.
+          - Turn real failures into new eval cases so they cannot come back.
     ucs: [uc15, uc16, uc17, uc19, uc21, uc22, uc23, uc24]
 
 ucs:
