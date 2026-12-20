@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Build visual learning pages from docs/flows.yaml: one self-contained HTML page per area.
+
+    python3 tools/build_usecases_page.py            # all areas in flows.yaml -> learning/area-NN-<slug>.html
+    python3 tools/build_usecases_page.py a07        # one area
+
+Diagrams are inline SVG drawn here (no CDN, works offline). Screenshots from docs/walkthrough-shots/ are
+linked only when present locally (they are git-ignored), so the generated pages stay local too.
+"""
+from __future__ import annotations
+
+import html
+import math
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "docs/flows.yaml"
+OUT_DIR = ROOT / "learning"
+SHOTS = ROOT / "docs/walkthrough-shots"
+
+KINDS = {  # role -> (colour, tag shown in the box)
+    "person": ("#6a6e73", "PERSON"), "app": ("#0066cc", "APP / AGENT"), "model": ("#5e40be", "MODEL"),
+    "data": ("#3e8635", "DATA"), "tool": ("#c58c00", "TOOL"), "guard": ("#c9190b", "GUARDRAIL"),
+    "platform": ("#009596", "PLATFORM"), "code": ("#a2006f", "YOUR CODE"),
+}
+BADGES = [("rhoai", "RHOAI", "#ee0000"), ("openshift", "OpenShift", "#0066cc"),
+          ("other", "Other product", "#c58c00"), ("code", "Your code", "#a2006f")]
+GUIDE_FILES = {"Develop": "rhoai-develop-3-6-pdf.pdf", "Configure": "rhoai-configure-3-6-pdf.pdf"}
+
+W, H, CW, RH, PAD = 150, 56, 190, 96, 24  # box size, column/row pitch, padding
+esc = html.escape
+
+
+# ------------------------------------------------------------------ SVG flow diagram
+def box_xy(n):
+    c, r = n["at"]
+    return PAD + c * CW, PAD + 30 + r * RH  # top-left
+
+
+def clip(cx, cy, dx, dy):
+    """Point on the border of the box centred at (cx, cy) in direction (dx, dy)."""
+    if dx == 0 and dy == 0:
+        return cx, cy
+    t = min((W / 2) / abs(dx) if dx else 1e9, (H / 2) / abs(dy) if dy else 1e9)
+    return cx + dx * t, cy + dy * t
+
+
+def svg_flow(flow: dict, uid: str) -> str:
+    nodes = {n["id"]: n for n in flow["nodes"]}
+    for i, n in enumerate(flow["nodes"]):
+        n.setdefault("at", [i, 0])
+    maxc = max(n["at"][0] for n in nodes.values())
+    maxr = max(n["at"][1] for n in nodes.values())
+    width, height = PAD * 2 + maxc * CW + W, PAD * 2 + 60 + maxr * RH + H
+    pairs = {(a, b) for a, b, _ in flow["steps"]}
+    parts = [f'<svg class="flow" width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" '
+             f'aria-label="{esc(flow.get("name", "flow"))}" xmlns="http://www.w3.org/2000/svg">',
+             f'<defs><marker id="ah{uid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
+             f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>']
+    arrows, labels = [], []
+    for k, (a, b, _) in enumerate(flow["steps"], 1):
+        (ax, ay), (bx, by) = box_xy(nodes[a]), box_xy(nodes[b])
+        acx, acy, bcx, bcy = ax + W / 2, ay + H / 2, bx + W / 2, by + H / 2
+        same_row = abs(acy - bcy) < 1
+        gap_cols = abs(nodes[a]["at"][0] - nodes[b]["at"][0])
+        if same_row and gap_cols > 1.01:  # would cross boxes in between: arc above (forward) or below (back)
+            up = bcx > acx
+            sy, ey = (ay, by) if up else (ay + H, by + H)
+            lift = 34 + 10 * gap_cols
+            qy = (sy - lift) if up else (sy + lift)
+            arrows.append(f'<path d="M{acx:.0f},{sy:.0f} Q{(acx + bcx) / 2:.0f},{qy:.0f} {bcx:.0f},{ey:.0f}" '
+                          f'class="arr" marker-end="url(#ah{uid})"/>')
+            mx, my = (acx + bcx) / 2, (sy + 2 * qy + ey) / 4
+        else:
+            dx, dy = bcx - acx, bcy - acy
+            off = 7 if (b, a) in pairs else 0  # two-way pair: draw side by side
+            ln = math.hypot(dx, dy) or 1
+            ox, oy = -dy / ln * off, dx / ln * off
+            x1, y1 = clip(acx, acy, dx, dy)
+            x2, y2 = clip(bcx, bcy, -dx, -dy)
+            arrows.append(f'<line x1="{x1 + ox:.0f}" y1="{y1 + oy:.0f}" x2="{x2 + ox:.0f}" y2="{y2 + oy:.0f}" '
+                          f'class="arr" marker-end="url(#ah{uid})"/>')
+            mx, my = (x1 + x2) / 2 + ox * 1.6, (y1 + y2) / 2 + oy * 1.6
+        labels.append(f'<g class="num"><circle cx="{mx:.0f}" cy="{my:.0f}" r="10"/>'
+                      f'<text x="{mx:.0f}" y="{my + 4:.0f}">{k}</text></g>')
+    boxes = []
+    for n in nodes.values():
+        x, y = box_xy(n)
+        col, tag = KINDS.get(n["kind"], ("#6a6e73", n["kind"].upper()))
+        lines = n["label"].split("\n")
+        ty = y + H / 2 - (len(lines) - 1) * 7 + 9
+        txt = "".join(f'<tspan x="{x + W / 2:.0f}" y="{ty + i * 14:.0f}">{esc(l)}</tspan>' for i, l in enumerate(lines))
+        boxes.append(f'<g class="node"><rect x="{x:.0f}" y="{y:.0f}" width="{W}" height="{H}" rx="9" '
+                     f'style="stroke:{col};fill:{col}1f"/>'
+                     f'<text class="tag" x="{x + W / 2:.0f}" y="{y + 12:.0f}" style="fill:{col}">{tag}</text>'
+                     f'<text class="lbl" x="{x + W / 2:.0f}">{txt}</text></g>')
+    parts += arrows + boxes + labels + ["</svg>"]
+    steps = "".join(f"<li>{esc(t)}</li>" for _, _, t in flow["steps"])
+    return (f'<figure><figcaption>{esc(flow.get("name", ""))}</figcaption>{"".join(parts)}'
+            f'<ol class="steps">{steps}</ol></figure>')
+
+
+# ------------------------------------------------------------------ page pieces
+def readme_for(uc: str) -> Path | None:
+    hits = sorted((ROOT / "labs").glob(f"day*/uc{int(uc[2:]):02d}-*/README.md"))
+    return hits[0] if hits else None
+
+
+def legend() -> str:
+    return '<div class="legend">' + "".join(
+        f'<span><i style="background:{c}"></i>{t.title() if t.isupper() else t}</span>' for c, t in KINDS.values()) + "</div>"
+
+
+def badge_block(b: dict) -> str:
+    rows = []
+    for key, name, col in BADGES:
+        items = b.get(key) or []
+        val = ", ".join(esc(i) for i in items) if items else '<span class="muted">none</span>'
+        rows.append(f'<div class="brow"><span class="bdg" style="background:{col}">{name}</span>{val}</div>')
+    return '<div class="badges">' + "".join(rows) + "</div>"
+
+
+def uc_card(uc: str, d: dict) -> str:
+    rd = readme_for(uc)
+    link = f'<a href="../{rd.relative_to(ROOT)}">Lab README</a>' if rd else ""
+    shots = [s for s in d.get("shots", []) if (SHOTS / s).exists()]
+    shot_html = "".join(f'<a href="../docs/walkthrough-shots/{s}" target="_blank"><img src="../docs/walkthrough-shots/{s}" '
+                        f'alt="{esc(uc)} screenshot" loading="lazy"></a>' for s in shots)
+    flows = "".join(svg_flow(f, f"{uc}{i}") for i, f in enumerate(d["flows"]))
+    num = uc[2:]
+    text = " ".join([d["title"], d["problem"], d["example"], d.get("lesson", "")]).lower()
+    return f'''<details class="card" id="{uc}" open data-text="{esc(text)}">
+<summary><span class="ucn">UC{num}</span> {esc(d["title"])} <span class="day">Day {d["day"]}</span></summary>
+<p class="problem">{esc(d["problem"])}</p>
+<p class="example"><b>Real-world example:</b> {esc(d["example"])}</p>
+{flows}
+<h4>What's RHOAI, what's OpenShift, what's your code</h4>{badge_block(d.get("badges", {}))}
+<div class="facts">
+<div><b>What we saw on the cluster</b><p>{esc(d.get("result", ""))}</p></div>
+<div><b>Production lesson</b><p>{esc(d.get("lesson", ""))}</p></div>
+<div><b>Gotcha</b><p>{esc(d.get("gotcha", ""))}</p></div>
+</div>
+{f'<div class="shots">{shot_html}</div>' if shot_html else ""}
+<p class="links">{link}</p>
+</details>'''
+
+
+def landscape_table(rows: list[dict]) -> str:
+    head = "<tr><th>Category</th><th>In RHOAI / the labs</th><th>Other open source</th><th>Cloud / commercial</th><th>When customers pick it</th></tr>"
+    body = "".join(f"<tr><td><b>{esc(r['category'])}</b></td><td>{md(r['rhoai'])}</td><td>{esc(r['oss'])}</td>"
+                   f"<td>{esc(r['cloud'])}</td><td>{esc(r['pick'])}</td></tr>" for r in rows)
+    return f'<div class="tw"><table>{head}{body}</table></div>'
+
+
+def md(s: str) -> str:
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(s))
+
+
+CSS = """
+:root{--bg:#fff;--fg:#151515;--muted:#6a6e73;--line:#d2d2d2;--side:#f5f5f5;--accent:#ee0000}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1d21;--fg:#e0e0e0;--muted:#a3a3a3;--line:#3c3f42;--side:#24272b}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,"Red Hat Text",sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:22px 32px 14px;border-bottom:4px solid var(--accent);background:var(--side)}
+header h1{margin:0 0 4px;font-size:26px}header .tag{color:var(--muted);margin:0}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 32px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+nav a{color:var(--fg);text-decoration:none;font-weight:600;font-size:14px}nav a:hover{color:var(--accent)}
+#q{margin-left:auto;padding:5px 9px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--fg);min-width:240px}
+main{max-width:1240px;margin:0 auto;padding:10px 32px 60px}h2{border-bottom:2px solid var(--line);padding-bottom:4px;margin-top:34px}
+.learn li{margin:3px 0}.concepts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.concept{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:8px 12px;background:var(--side)}
+.concept b{display:block}.concept span{font-size:14px;color:var(--fg)}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 18px 14px;margin:18px 0;background:var(--bg)}
+.card>summary{cursor:pointer;font-size:19px;font-weight:700;padding:4px 0}
+.ucn{background:var(--accent);color:#fff;border-radius:5px;padding:1px 8px;margin-right:6px;font-size:15px}
+.day{color:var(--muted);font-weight:400;font-size:14px;margin-left:6px}.problem{font-size:16px;margin:8px 0 2px}.example{color:var(--muted);margin:2px 0 10px}
+figure{margin:14px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px}figcaption{font-weight:700;margin-bottom:4px}
+svg.flow{max-width:100%;height:auto;color:var(--fg);display:block;margin:0 auto}
+svg .arr{stroke:currentColor;stroke-width:1.6;fill:none;opacity:.75}
+svg .node rect{stroke-width:2}svg .tag{font:700 9px system-ui,sans-serif;text-anchor:middle;letter-spacing:.06em}
+svg .lbl{font:600 12.5px system-ui,sans-serif;text-anchor:middle;fill:currentColor}
+svg .num circle{fill:var(--accent)}svg .num text{fill:#fff;font:700 11px system-ui,sans-serif;text-anchor:middle}
+.steps{margin:6px 0 0;padding-left:26px}.steps li{margin:2px 0}.steps li::marker{color:var(--accent);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin:6px 0}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+h4{margin:14px 0 6px}.badges{display:grid;gap:4px}.brow{font-size:14px}.bdg{display:inline-block;min-width:104px;text-align:center;color:#fff;border-radius:4px;padding:0 8px;margin-right:8px;font-size:12px;font-weight:700}
+.muted{color:var(--muted)}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:12px}
+.facts div{background:var(--side);border-radius:7px;padding:8px 12px}.facts p{margin:4px 0 0;font-size:14px}
+.shots{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.shots img{height:120px;border:1px solid var(--line);border-radius:5px}
+.links a{color:var(--accent);font-weight:600}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}th{background:var(--side)}
+code{background:var(--side);padding:0 4px;border-radius:3px}.note{color:var(--muted);font-size:13px}
+.read li{margin:3px 0}.hide{display:none}
+"""
+
+JS = """
+const q=document.getElementById('q');q&&q.addEventListener('input',()=>{const v=q.value.toLowerCase().trim();
+document.querySelectorAll('.card').forEach(c=>c.classList.toggle('hide',!!v&&!c.dataset.text.includes(v)&&!c.id.includes(v)))});
+document.getElementById('toggle').addEventListener('click',e=>{e.preventDefault();const cs=[...document.querySelectorAll('.card')];
+const open=cs.some(c=>!c.open);cs.forEach(c=>c.open=open)});
+"""
+
+
+def area_page(aid: str, a: dict, ucs: dict) -> str:
+    concepts = "".join(f'<div class="concept"><b>{esc(t)}</b><span>{esc(x)}</span></div>' for t, x in a["concepts"])
+    learn = "".join(f"<li>{esc(x)}</li>" for x in a["learn"])
+    cards = "".join(uc_card(u, ucs[u]) for u in a["ucs"])
+    read = "".join(f'<li><b>{esc(g)} guide</b> ({esc(GUIDE_FILES.get(g, ""))}) → {esc(ch)} → <i>{esc(sec)}</i></li>'
+                   for g, ch, sec in a["read"])
+    up = "".join(f'<li><a href="{esc(u)}">{esc(n)}</a></li>' for n, u in a.get("upstream", []))
+    selfcheck = "".join(f"<li>{esc(x)}</li>" for x in a["selfcheck"])
+    nav_ucs = " ".join(f'<a href="#{u}">UC{u[2:]}</a>' for u in a["ucs"])
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Area {a["num"]}: {esc(a["title"])}</title><style>{CSS}</style></head><body>
+<header><h1>Area {a["num"]}: {esc(a["title"])}</h1><p class="tag">{esc(a["tagline"])}</p></header>
+<nav><a href="#learn">What you'll learn</a><a href="#concepts">Concepts</a><a href="#big">Big picture</a>
+<a href="#ucs">Use cases</a>{nav_ucs}<a href="#landscape">Industry landscape</a><a href="#read">Read</a><a href="#check">Self-check</a>
+<a href="#" id="toggle">Expand/collapse all</a><input id="q" placeholder="Filter use cases…"></nav>
+<main>
+<h2 id="learn">What you'll learn</h2><ul class="learn">{learn}</ul>
+<h2 id="concepts">Concepts in plain words</h2><div class="concepts">{concepts}</div>
+<h2 id="big">The big picture</h2>{legend()}{svg_flow(a["big_picture"], aid)}
+<h2 id="ucs">Use cases from the labs</h2>
+<p class="note">Each diagram shows how a request or job moves: follow the red numbers; the same numbers explain each step below the picture.
+Box colours show the role of each part.</p>{legend()}
+{cards}
+<h2 id="landscape">Industry landscape</h2>
+<p>What customers use for the same jobs, besides the RHOAI stack. <span class="note">As of Dec 2026; product names change often, check before quoting.</span></p>
+{landscape_table(a["landscape"])}<p><b>Same concept, different names:</b> {esc(a["same_names"])}</p>
+<h2 id="read">Read next</h2><p>RHOAI 3.6 guides (in <code>~/Downloads/rhoai36/</code>):</p><ul class="read">{read}</ul>
+<p>Upstream docs:</p><ul class="read">{up}</ul>
+<h2 id="check">Self-check</h2><p>Can you answer these without looking? They're typical interview questions for this area.</p><ol>{selfcheck}</ol>
+</main><script>{JS}</script></body></html>'''
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40]
+
+
+def main() -> int:
+    data = yaml.safe_load(SRC.read_text())
+    only = {x for x in sys.argv[1:] if not x.startswith("-")}
+    OUT_DIR.mkdir(exist_ok=True)
+    for aid, a in data["areas"].items():
+        if only and aid not in only:
+            continue
+        missing = [u for u in a["ucs"] if u not in data["ucs"]]
+        if missing:
+            sys.exit(f"{aid}: no flows for {missing}")
+        out = OUT_DIR / f"area-{a['num']:02d}-{slug(a['title'])}.html"
+        out.write_text(area_page(aid, a, data["ucs"]), encoding="utf-8")
+        print(f"wrote {out.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

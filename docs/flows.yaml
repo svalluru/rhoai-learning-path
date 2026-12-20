@@ -1,0 +1,405 @@
+# Visual use-case flows for the learning pages (tools/build_usecases_page.py).
+#
+# areas.<id>: one learning area (concepts, big-picture flow, industry landscape, reading list, self-check).
+# ucs.<ucN>:  one lab use case. Each `flows` entry is one diagram:
+#   nodes: id, label ("\n" = new line), kind, at: [col, row] (row may be fractional)
+#          kinds: person | app | model | data | tool | guard | platform | code
+#   steps: [from, to, "plain-language step"]  -> numbered arrows; the same text is listed under the diagram.
+# badges: which parts are RHOAI, OpenShift, other products, or your own code. Keep text generic, no hostnames.
+
+areas:
+  a07:
+    num: 7
+    title: "GenAI apps: RAG and agents"
+    tagline: "Make a model answer from your own documents, and let it take steps and use tools."
+    learn:
+      - "How RAG works end to end: load documents, cut them, turn them into vectors, search, answer with citations."
+      - "How to tune RAG by measuring it, not guessing (AutoRAG), and when a knowledge graph beats plain search."
+      - "How agents plan, call tools and hand work to other agents, and how to keep them safe and predictable."
+    concepts:
+      - [RAG, "Retrieval-augmented generation: before the AI answers, look up the relevant passages in your documents and paste them into the prompt. The AI answers from those passages instead of from memory."]
+      - [Chunking, "Cutting documents into passages (by heading, or every N words). Passage size decides what the AI gets to read."]
+      - [Embeddings, "Turning text into a list of numbers so that texts with similar meaning get similar numbers. Done by a small embedding model."]
+      - [Vector database, "Stores the passages with their numbers and finds the closest ones to a question fast (pgvector, Milvus, Pinecone...)."]
+      - [Hybrid search, "Combining meaning-based search (vectors) with keyword search (BM25). Keywords help with exact terms, codes and numbers."]
+      - [top_k, "How many passages are handed to the AI. Enough to include the answer, not so many that it gets distracted."]
+      - [Citations, "The code numbers each passage with its source; the AI cites [n]; the code maps [n] back to the document and section."]
+      - [GraphRAG, "Store facts as a graph of people, companies and links, so questions that need several hops (A owns B, B pays C) can be followed."]
+      - [Structured output, "Forcing the AI to reply in a fixed JSON shape (a schema), so programs can use the answer reliably."]
+      - [Agent, "An AI that works in a loop: decide the next step, call a tool, look at the result, repeat until done."]
+      - [Tool calling, "The AI asks the program to run a named function with arguments (search, calculate, call an API); the program runs it and returns the result."]
+      - [Multi-agent / supervisor, "A boss agent splits a task and hands parts to specialist agents, then combines their results."]
+      - [MCP, "Model Context Protocol: a standard way to offer tools to any agent, so a tool server is written once and used by many agents."]
+      - [Human in the loop, "Risky actions wait for a person to approve them instead of running automatically."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: user, label: "User", kind: person, at: [0, 1]}
+        - {id: app, label: "RAG app /\nagent", kind: app, at: [1, 1]}
+        - {id: llm, label: "Chat model", kind: model, at: [2, 0]}
+        - {id: ret, label: "Retriever", kind: code, at: [2, 1]}
+        - {id: vdb, label: "Vector DB\n(passages)", kind: data, at: [3, 0.6]}
+        - {id: gdb, label: "Graph DB\n(entities, links)", kind: data, at: [3, 1.6]}
+        - {id: mcp, label: "Tools\n(MCP servers)", kind: tool, at: [2, 2.2]}
+        - {id: sys, label: "Systems\n(Ansible, APIs)", kind: platform, at: [3, 2.8]}
+      steps:
+        - [user, app, "The user asks a question or gives a task."]
+        - [app, ret, "The app looks up what it needs to know."]
+        - [ret, vdb, "Search passages by meaning and keywords (UC15-17)."]
+        - [ret, gdb, "Or follow relationships through a graph (UC19)."]
+        - [app, llm, "Question plus the numbered passages go to the model; an agent also asks it which tool to call next."]
+        - [app, mcp, "Agents call tools, ideally through MCP (UC22, UC24)."]
+        - [mcp, sys, "Tools act on real systems, with guardrails and approvals (UC24)."]
+        - [app, user, "Answer with sources, or the result of the action."]
+    landscape:
+      - category: "RAG framework"
+        rhoai: "Own Python (lab `ragkit`); OGX (Llama Stack) Responses API with file search"
+        oss: "LangChain, LlamaIndex, Haystack"
+        cloud: "Amazon Bedrock Knowledge Bases, Azure AI Foundry (on your data), Google Vertex AI RAG Engine"
+        pick: "Frameworks for control and portability; managed services to ship fast inside one cloud."
+      - category: "Vector database"
+        rhoai: "pgvector, Milvus (AutoRAG supports both)"
+        oss: "pgvector, Milvus, Qdrant, Weaviate, Chroma, OpenSearch"
+        cloud: "Pinecone, Elastic Cloud, Azure AI Search, Amazon OpenSearch Serverless, Vertex AI Vector Search, MongoDB Atlas Vector Search"
+        pick: "pgvector when Postgres is already run well; a dedicated engine for very large or high-QPS indexes."
+      - category: "Document parsing"
+        rhoai: "docling (docling-serve)"
+        oss: "docling, Unstructured, Apache Tika"
+        cloud: "Azure AI Document Intelligence, Amazon Textract, Google Document AI"
+        pick: "Layout-aware parsing for tables and forms; managed OCR when documents are scans at volume."
+      - category: "RAG tuning and evaluation"
+        rhoai: "AutoRAG (ai4rag) in Gen AI studio"
+        oss: "ragas, DSPy, promptfoo"
+        cloud: "Evaluation features in Bedrock, Azure AI Foundry and Vertex AI"
+        pick: "Always keep a labelled question set; tune against it on every corpus change."
+      - category: "Knowledge graph"
+        rhoai: "Not built in (lab uses Neo4j)"
+        oss: "Neo4j Community, Microsoft GraphRAG, LightRAG"
+        cloud: "Neo4j Aura, Amazon Neptune"
+        pick: "When questions follow relationships across documents; overkill for simple lookups."
+      - category: "Agent framework"
+        rhoai: "Bring your own (lab uses LangGraph); OGX for agentic apps"
+        oss: "LangGraph, CrewAI, Microsoft Agent Framework (AutoGen successor), Google ADK, OpenAI Agents SDK, Claude Agent SDK"
+        cloud: "Amazon Bedrock AgentCore, Azure AI Foundry Agent Service, Vertex AI Agent Builder"
+        pick: "Graph-style frameworks for predictable production flows; managed agent services for hosting, identity and memory."
+      - category: "Tool protocol"
+        rhoai: "MCP catalog and MCP gateway (3.6)"
+        oss: "MCP SDKs and servers; A2A for agent-to-agent"
+        cloud: "MCP support across the major clouds and agent services"
+        pick: "Expose internal tools once as MCP servers; govern them centrally."
+      - category: "Automation from agents"
+        rhoai: "Not built in (lab uses Ansible Automation Platform + Event-Driven Ansible)"
+        oss: "Ansible, StackStorm, Rundeck"
+        cloud: "ServiceNow, PagerDuty, AWS Systems Manager Automation"
+        pick: "Let the agent choose from approved runbooks; never let it write commands freely."
+    same_names: "A RAG answer service is a RAG chain in LangChain, a query engine in LlamaIndex, a Knowledge Base in Bedrock and a RAG corpus in Vertex AI. An agent with tools is a LangGraph graph, a CrewAI crew, a Bedrock agent or an Azure AI Foundry agent."
+    read:
+      - [Develop, "Build AI applications", "Select and deploy a vector database"]
+      - [Develop, "Build AI applications", "Build and optimize RAG applications"]
+      - [Develop, "Build AI applications", "Answer questions with AutoRAG"]
+      - [Develop, "Build AI applications", "Configure AutoRAG connections"]
+      - [Develop, "Build AI applications", "Provision OGX for deploying agentic applications"]
+      - [Develop, "Build AI applications", "Configure agentic workflows"]
+      - [Develop, "Build AI applications", "Run agents with OpenShell"]
+      - [Configure, "Configure MCP server management", "Enable MCP server lifecycle management"]
+    upstream:
+      - ["pgvector", "https://github.com/pgvector/pgvector"]
+      - ["Docling", "https://docling-project.github.io/docling/"]
+      - ["LangGraph", "https://langchain-ai.github.io/langgraph/"]
+      - ["Model Context Protocol", "https://modelcontextprotocol.io/"]
+    selfcheck:
+      - "Walk through what happens to one PDF from upload until it can answer a question. Where can it go wrong?"
+      - "Your RAG answers are wrong. How do you tell whether search or the model is at fault? Which metrics?"
+      - "Why might the setup with the best search score not give the best answers (UC16)?"
+      - "How does a RAG app prove where an answer came from, and what does a citation not prove?"
+      - "When would you add a knowledge graph instead of tuning chunking?"
+      - "An agent can restart services. What controls do you put around it before production?"
+    ucs: [uc15, uc16, uc17, uc19, uc21, uc22, uc23, uc24]
+
+ucs:
+  uc15:
+    title: "Production RAG"
+    day: 5
+    problem: "Answer employee questions from 10 company policies, with exact figures and sources."
+    example: "An HR assistant that says \"5 days (40 hours) [1]\" and shows which policy that came from."
+    flows:
+      - name: "Loading the documents (runs when documents change)"
+        nodes:
+          - {id: git, label: "Policy docs\n(git repo)", kind: data, at: [0, 0]}
+          - {id: kfp, label: "Pipeline run\n(Kubeflow Pipelines)", kind: platform, at: [1, 0]}
+          - {id: dl, label: "docling\n(PDFs only)", kind: tool, at: [2, 0]}
+          - {id: ch, label: "Chunk\n(by heading)", kind: code, at: [3, 0]}
+          - {id: em, label: "Embedding model\n(granite-embedding)", kind: model, at: [4, 0]}
+          - {id: pg, label: "pgvector\n103 passages", kind: data, at: [5, 0]}
+        steps:
+          - [git, kfp, "A pipeline run pulls the documents."]
+          - [kfp, dl, "PDFs are converted to clean text by docling (Markdown files skip this)."]
+          - [dl, ch, "Text is cut into passages, one per section."]
+          - [ch, em, "Each passage becomes 768 numbers (its embedding)."]
+          - [em, pg, "Passage text, numbers and source name are stored in pgvector."]
+      - name: "Answering a question"
+        nodes:
+          - {id: u, label: "Employee", kind: person, at: [0, 1]}
+          - {id: app, label: "RAG app", kind: app, at: [1, 1]}
+          - {id: em2, label: "Embedding model", kind: model, at: [1, 0]}
+          - {id: pg2, label: "pgvector", kind: data, at: [2, 0]}
+          - {id: llm, label: "Chat model", kind: model, at: [2, 1.3]}
+        steps:
+          - [u, app, "The employee asks: \"How much PTO can I carry over?\""]
+          - [app, em2, "The question is turned into numbers too."]
+          - [app, pg2, "Find the 4 closest passages (meaning + keywords)."]
+          - [pg2, app, "Passages come back with their source names."]
+          - [app, llm, "Numbered passages [1]-[4] + the question + \"answer only from these, cite [n]\"."]
+          - [llm, app, "Answer citing [1]."]
+          - [app, u, "Answer shown with the policy name behind [1]."]
+    badges:
+      rhoai: ["Model serving (InferenceService for the embedding model)", "Pipeline server (DSPA)", "Data Science Pipelines"]
+      openshift: ["pgvector Deployment + storage", "Port-forward / Service"]
+      other: []
+      code: ["Chunking, search and prompt (ragkit)", "Ingest pipeline (Python → KFP)", "eval_rag.py scoring"]
+    result: "Full 32-question eval: right document found every time (recall 1.0), 30/32 answers correct, nothing made up."
+    lesson: "Measure retrieval and answers separately. Here search was never the problem: the misses were answers that dropped a second condition (e.g. the 90-day rule)."
+    gotcha: "RHOAI 3.6 adds network rules around the pipeline server's storage; anything that is not a pipeline pod needs its own NetworkPolicy."
+    shots: [uc15-1.png, uc15-2.png]
+  uc16:
+    title: "AutoRAG: tune RAG by measuring"
+    day: 5
+    problem: "Pick chunking, embedding and search settings by testing them, not by guessing."
+    example: "Before launching, a team tries 144 setups on its own Q&A list and keeps the one that answers best."
+    flows:
+      - name: "Two-stage search for the best setup"
+        nodes:
+          - {id: docs, label: "Policy docs", kind: data, at: [0, 0]}
+          - {id: qa, label: "Answer key\n32 Q&A", kind: data, at: [0, 1]}
+          - {id: s1, label: "Stage 1\ntry 144 setups", kind: code, at: [1, 0.5]}
+          - {id: em, label: "Embedding model", kind: model, at: [1, 1.6]}
+          - {id: top, label: "Top 3\nby search score", kind: code, at: [2, 0.5]}
+          - {id: s2, label: "Stage 2\nAI answers, AI grades", kind: model, at: [3, 0.5]}
+          - {id: win, label: "Leaderboard +\npattern.json", kind: data, at: [4, 0.5]}
+          - {id: use, label: "UC17, UC18,\ncapstone", kind: app, at: [5, 0.5]}
+        steps:
+          - [docs, s1, "Cut the documents 144 ways (2 cut styles × 3 sizes × 2 overlaps × 2 embedders × 3 search methods × 2 passage counts)."]
+          - [s1, em, "Turn every passage into numbers."]
+          - [qa, s1, "Ask the 32 questions; check whether the right document comes back and how high (recall, MRR). No AI answers yet, so it's fast (~5 min)."]
+          - [s1, top, "Keep the best 3 setups."]
+          - [top, s2, "The AI answers all 32 questions with each finalist; a second AI grades them (correct, made up?)."]
+          - [s2, win, "Rank by final score and save the winner."]
+          - [win, use, "Later labs load the winning setup automatically."]
+    badges:
+      rhoai: ["AutoRAG wizard (Gen AI studio)", "S3 data connection"]
+      openshift: ["Upload Job", "NetworkPolicy to the pipeline storage"]
+      other: []
+      code: ["autorag_sweep.py (the local sweep)", "Scoring and leaderboard"]
+    result: "Winner: cut by heading, 100 words, search by meaning, 3 passages → 30/32 correct, same as UC15 but with less text for the AI."
+    lesson: "The setup with the best search score answered worse (28/32): more, choppier text confuses the model. Always re-rank finalists on real answers."
+    gotcha: "On RHOAI 3.6 the wizard needs a MaaS connection: one HTTPS endpoint that lists both a chat and an embedding model. This cluster had none, so the local sweep was used."
+    shots: []
+  uc17:
+    title: "Compliance assistant"
+    day: 5
+    problem: "Answer questions about regulations with exact figures, checkable citations, and a clear \"not found\" when the rules don't say."
+    example: "A bank's compliance officer asks for a breach-reporting deadline and gets \"within 72 hours (Article 5.1)\"."
+    flows:
+      - name: "Answering"
+        nodes:
+          - {id: u, label: "Compliance\nofficer", kind: person, at: [0, 0.5]}
+          - {id: a, label: "Compliance\nassistant", kind: app, at: [1, 0.5]}
+          - {id: r, label: "Retriever\n(winning setup)", kind: code, at: [2, 0]}
+          - {id: regs, label: "5 regulations", kind: data, at: [3, 0]}
+          - {id: llm, label: "Chat model", kind: model, at: [2.5, 1.2]}
+        steps:
+          - [u, a, "Question about a rule."]
+          - [a, r, "Find the 3 most relevant passages."]
+          - [r, regs, "Passages come with rule and article labels."]
+          - [a, llm, "Strict prompt: answer ONLY from the passages, quote figures exactly, cite [n], otherwise say \"I cannot find this in the regulatory corpus\"."]
+          - [llm, a, "Answer with [n] citations."]
+          - [a, u, "Answer + a Sources list (the code turns [n] into rule and article)."]
+      - name: "Testing it"
+        nodes:
+          - {id: qa, label: "21 Q&A +\n3 trick questions", kind: data, at: [0, 0]}
+          - {id: ev, label: "evaluate.py", kind: code, at: [1, 0]}
+          - {id: a2, label: "Compliance\nassistant", kind: app, at: [2, 0]}
+          - {id: j, label: "Judge model", kind: model, at: [2, 1]}
+          - {id: rep, label: "Scores", kind: data, at: [3, 0.5]}
+        steps:
+          - [qa, ev, "Load the questions with their gold rule."]
+          - [ev, a2, "Ask each one, plus 3 off-topic trick questions."]
+          - [ev, j, "A second AI grades correctness and whether the answer sticks to the passages."]
+          - [ev, rep, "Score citations (any? right rule?) and refusals of the trick questions."]
+    badges:
+      rhoai: []
+      openshift: []
+      other: []
+      code: ["Compliance prompt", "assistant.py (citations → sources)", "evaluate.py (citations, abstention)"]
+    result: "Refused all 3 trick questions; cited the right rule 90% of the time; 86% judged correct; nothing made up."
+    lesson: "For regulated use, \"can I prove where it came from?\" and \"does it say I don't know?\" matter as much as accuracy. Measure both."
+    gotcha: "A citation proves the passage was available, not that the sentence came from it: keep a faithfulness check too."
+    shots: []
+  uc19:
+    title: "GraphRAG for relationship questions"
+    day: 6
+    problem: "Answer questions that need several hops across documents, such as who owns whom and who pays whom."
+    example: "\"Which director is linked to a supplier paid by a group bank?\" needs ownership, board and payment facts from different filings."
+    flows:
+      - name: "Building the graph"
+        nodes:
+          - {id: d, label: "4 disclosure\ndocuments", kind: data, at: [0, 0]}
+          - {id: x, label: "LLM extracts\nentities + links", kind: model, at: [1, 0]}
+          - {id: n, label: "Neo4j graph\n24 entities, 36 links", kind: data, at: [2, 0]}
+        steps:
+          - [d, x, "Each document is read by the AI."]
+          - [x, n, "People, companies and typed links (OWNS 60%, DIRECTOR_OF, PAYS $2.3m) are merged into the graph."]
+      - name: "Answering with a graph agent"
+        nodes:
+          - {id: u, label: "Analyst", kind: person, at: [0, 0.5]}
+          - {id: ag, label: "Graph agent\n(tool calling)", kind: app, at: [1, 0.5]}
+          - {id: llm, label: "Chat model", kind: model, at: [2, 0]}
+          - {id: n2, label: "Neo4j\n(paths, links)", kind: data, at: [2, 1]}
+          - {id: t, label: "Text passages\n(fallback)", kind: data, at: [2, 2.1]}
+        steps:
+          - [u, ag, "A multi-hop question."]
+          - [ag, llm, "\"What should I look up next?\""]
+          - [llm, ag, "Calls a tool, e.g. find_paths(person, company)."]
+          - [ag, n2, "Runs it: search entities, relationships, paths, ownership, read-only Cypher."]
+          - [ag, t, "Plain text search when the graph lacks a fact."]
+          - [ag, u, "After ~15 tool calls: answer with the relationship path."]
+    badges:
+      rhoai: []
+      openshift: ["Neo4j Deployment + storage + Route"]
+      other: ["Neo4j"]
+      code: ["extract_graph.py", "Graph agent tools", "Flat vs graph comparison"]
+    result: "At 3 hops the graph found far more of the needed entities (0.58 vs 0.17); at 1-2 hops plain RAG was as good or better."
+    lesson: "Graphs help when questions follow relationships; turning paths into complete answers is still the hard part. Don't add a graph for simple lookups."
+    gotcha: "Weaker models write tool calls as text, loop, or follow edges the wrong way: tool descriptions, nudges and a step limit were needed."
+    shots: [uc19-1.png]
+  uc21:
+    title: "Document intelligence (invoices)"
+    day: 6
+    problem: "Pull structured fields out of invoices with different layouts, and prove the gain over OCR + fixed patterns."
+    example: "Accounts payable wants invoice number, dates, totals and line items without retyping, whatever the supplier's layout."
+    flows:
+      - name: "Three ways to read an invoice, one scorer"
+        nodes:
+          - {id: pdf, label: "Invoice PDFs\n30, 3 layouts", kind: data, at: [0, 1]}
+          - {id: ocr, label: "OCR\n(page as image)", kind: tool, at: [1, 0]}
+          - {id: txt, label: "PDF text layer", kind: tool, at: [1, 1]}
+          - {id: dl, label: "docling\nlayout + tables", kind: tool, at: [1, 2]}
+          - {id: rx, label: "Fixed patterns\n(regex rules)", kind: code, at: [2, 0.5]}
+          - {id: llm, label: "LLM fills a\nJSON schema", kind: model, at: [2, 2]}
+          - {id: sc, label: "score.py\nvs answer key", kind: code, at: [3, 1]}
+        steps:
+          - [pdf, ocr, "Way A: read the page like a photo."]
+          - [pdf, txt, "Way B: read the PDF's real text."]
+          - [pdf, dl, "Way C: understand columns and tables first."]
+          - [ocr, rx, "A and B use fixed patterns (\"the number after Total:\")."]
+          - [txt, rx, "Same patterns on clean text."]
+          - [dl, llm, "C hands clean Markdown to the AI, which fills a fixed form (schema)."]
+          - [rx, sc, "Score fields, line items, and invoices fully right."]
+          - [llm, sc, "Same scoring for the AI path."]
+    badges:
+      rhoai: []
+      openshift: ["docling-serve Deployment"]
+      other: ["docling"]
+      code: ["rules_extract.py", "llm_extract.py (JSON schema)", "score.py"]
+    result: "Fields right: 97% (AI) vs 94% (patterns). Invoices fully right: 67% vs 40%."
+    lesson: "Per-field accuracy hides the real cost: one wrong field means a person fixes the invoice. Measure whole documents."
+    gotcha: "Fixed patterns got the tax field wrong on a third of the invoices (67%); layout-aware parsing plus a schema got 100%."
+    shots: [uc21-1.png]
+  uc22:
+    title: "Multi-agent supervisor"
+    day: 7
+    problem: "Split a task across specialist agents and combine their results into one answer."
+    example: "\"What's my travel budget for 4 nights in a Tier C city?\" needs a policy lookup, a calculation and a summary."
+    flows:
+      - name: "One task through the supervisor"
+        nodes:
+          - {id: u, label: "User", kind: person, at: [0, 1]}
+          - {id: s, label: "Supervisor\n(LangGraph)", kind: app, at: [1, 1]}
+          - {id: llm, label: "Chat model", kind: model, at: [1, 0]}
+          - {id: r, label: "Research agent", kind: app, at: [2, 0]}
+          - {id: kb, label: "Policy docs", kind: data, at: [3, 0]}
+          - {id: c, label: "Code agent\n(sandboxed Python)", kind: app, at: [2, 1]}
+          - {id: sm, label: "Summarizer agent", kind: app, at: [2, 2]}
+          - {id: o, label: "Traces + metrics", kind: platform, at: [1, 2]}
+        steps:
+          - [u, s, "The task arrives through the API."]
+          - [s, llm, "\"Which specialist next, with what instruction?\""]
+          - [s, r, "Hand off to research."]
+          - [r, kb, "Search and read travel-policy.md (hotel cap 180, meals 75/day)."]
+          - [s, c, "Hand off to code: compute the total (USD 3060)."]
+          - [s, sm, "Hand off to the summarizer for the final answer."]
+          - [s, u, "Answer with citation and a per-step trace."]
+          - [s, o, "Each step is measured and traced."]
+    badges:
+      rhoai: []
+      openshift: ["Build from source (BuildConfig)", "Deployment, 2 replicas", "NetworkPolicy"]
+      other: ["LangGraph"]
+      code: ["Supervisor + 3 sub-agents", "Tool schemas and step budget"]
+    result: "All 3 sub-agents used; correct total USD 3060 with the policy cited; works locally and as a deployed API."
+    lesson: "Production agents need a hard step budget, validated tool arguments, and always a way to finish."
+    gotcha: "Each handoff is another model call: multi-agent adds latency and cost, so only split when specialists really help."
+    shots: [uc22-1.png, uc22-3.png]
+  uc23:
+    title: "Modular workflow vs one big prompt"
+    day: 7
+    problem: "Find out, with numbers, whether splitting one do-everything prompt into small steps is worth it."
+    example: "IT-ticket triage: category, priority, escalate?, summary and reply for every ticket."
+    flows:
+      - name: "Same tickets, two designs"
+        nodes:
+          - {id: t, label: "12 IT tickets", kind: data, at: [0, 1]}
+          - {id: m, label: "Design A: one prompt\n→ full JSON", kind: model, at: [2, 0]}
+          - {id: cl, label: "classify", kind: model, at: [1, 2]}
+          - {id: v, label: "schema check\n(retry once)", kind: code, at: [2, 2]}
+          - {id: su, label: "summarize", kind: model, at: [3, 2]}
+          - {id: rp, label: "draft reply", kind: model, at: [4, 2]}
+          - {id: cmp, label: "compare.py", kind: code, at: [5, 1]}
+        steps:
+          - [t, m, "Design A: one call does everything."]
+          - [t, cl, "Design B, step 1: classify only."]
+          - [cl, v, "Check the JSON; retry just this step if it's broken."]
+          - [v, su, "Step 2: summarize."]
+          - [su, rp, "Step 3: draft the reply using the classification and summary."]
+          - [m, cmp, "Score A: accuracy, latency, calls."]
+          - [rp, cmp, "Score B the same way."]
+    badges:
+      rhoai: []
+      openshift: []
+      other: []
+      code: ["Both pipelines", "Schema validator", "compare.py"]
+    result: "Both 100% valid JSON and 0.67 task success; modular cost 3.1 calls per ticket and +0.8 s."
+    lesson: "Modular is not automatically better. Measure. Structured output (guided JSON) fixes format, not judgement."
+    gotcha: "With a strong model the single prompt was already reliable; modular only helped on escalation decisions."
+    shots: []
+  uc24:
+    title: "AIOps agent with Ansible"
+    day: 7
+    problem: "Turn infrastructure alerts into safe, automated fixes, with a person approving the risky ones."
+    example: "A pod keeps running out of memory at night: the agent recognises it and runs the approved restart-with-more-memory job."
+    flows:
+      - name: "From alert to fix"
+        nodes:
+          - {id: am, label: "Alert\n(Alertmanager)", kind: platform, at: [0, 1]}
+          - {id: ag, label: "AIOps agent\n(webhook)", kind: app, at: [1, 1]}
+          - {id: llm, label: "Chat model\n(JSON mode)", kind: model, at: [1, 0]}
+          - {id: cat, label: "Remediation catalog\n(fixed list + risk)", kind: guard, at: [2, 1]}
+          - {id: hp, label: "Human approval", kind: person, at: [3, 2]}
+          - {id: aap, label: "Ansible job\ntemplate (AAP)", kind: tool, at: [3, 0]}
+          - {id: cl, label: "Cluster fixed", kind: platform, at: [4, 1]}
+        steps:
+          - [am, ag, "The alert arrives by webhook."]
+          - [ag, llm, "Classify: category, severity, likely cause, confidence."]
+          - [ag, cat, "Look up the category in a fixed catalog (job template, risk)."]
+          - [cat, aap, "Low risk and confident: launch the job (dry run on this cluster)."]
+          - [cat, hp, "High risk (GPU drain, security) or unsure: wait for approval."]
+          - [hp, aap, "Approved: launch."]
+          - [aap, cl, "The playbook applies the fix."]
+    badges:
+      rhoai: []
+      openshift: ["AlertmanagerConfig", "RBAC for the remediator", "Deployment"]
+      other: ["Ansible Automation Platform", "Event-Driven Ansible (alternative path)"]
+      code: ["aiops_agent.py", "Remediation catalog", "Playbooks"]
+    result: "6/6 alerts classified; high-risk ones held for approval; Alertmanager delivers to the agent."
+    lesson: "The model only picks from approved runbooks; it never writes commands. Risky actions need a person."
+    gotcha: "Dry-run by default: log the exact call before ever letting an agent change production."
+    shots: [uc24-1.png, uc24-2.png]
