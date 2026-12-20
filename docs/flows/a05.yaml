@@ -1,0 +1,359 @@
+# Area 5: Inference optimisation. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a05:
+    num: 5
+    title: "Inference optimisation"
+    tagline: "Serve more users from the same GPUs: smart routing, batching, priorities and faster token generation."
+    learn:
+      - "Why LLM serving is different from normal web serving: two phases (prefill and decode) and a KV cache that fills GPU memory."
+      - "How an inference-aware gateway picks the right model pod for each request, and how batch work is kept from hurting chat users."
+      - "Which speed-ups help which problem (batching, prefix caching, disaggregation, speculative decoding), and how to measure them with TTFT, ITL and throughput."
+    concepts:
+      - [Prefill, "The first phase of a request: the model reads the whole prompt in one go. Heavy on compute. Long prompts make it slow, which shows up as time to first token."]
+      - [Decode, "The second phase: the model writes the answer one token at a time. Each step re-reads the model weights, so it is limited by memory speed, not compute."]
+      - [KV cache, "Memory that keeps what the model already worked out for earlier tokens, so it does not redo it at every step. It grows with prompt length and number of users, and usually decides how many requests fit on a GPU."]
+      - [Continuous batching, "The server adds and removes requests from the running batch at every step, instead of waiting for a whole batch to finish. Keeps the GPU busy (vLLM does this)."]
+      - [Prefix caching, "If a new prompt starts with exactly the same text as an earlier one (same system prompt, same document), the saved KV cache is reused and prefill is skipped for that part."]
+      - [Prefix-aware routing, "Sending a request to the pod that already holds its prefix in cache, while still avoiding pods that are overloaded."]
+      - [Endpoint picker (EPP), "The scheduler behind an inference gateway. For each request it scores the model pods (queue length, KV-cache use, cache hit) and picks one. Part of the Gateway API Inference Extension; llm-d uses it."]
+      - [Gateway API Inference Extension, "A Kubernetes standard that turns a normal gateway into an inference gateway: an InferencePool groups model pods and an endpoint picker chooses between them."]
+      - [Disaggregated serving, "Running prefill and decode on different pods or GPUs. Long prompts no longer stall users who are mid-answer, but the KV cache must be copied between them."]
+      - [Flow control, "When all pods are full, the gateway holds requests in queues by priority and releases the most important first, instead of sending everything and letting it pile up."]
+      - [Batch inference, "Processing many requests where nobody waits for each answer (summarise 1 million documents). Optimised for cost and throughput, not latency."]
+      - [Speculative decoding, "A small, fast draft model guesses the next few tokens and the big model checks them all in one step. Same output, fewer slow steps. Helps most when few users share the GPU."]
+      - [TTFT / ITL, "Time to first token (how long until the answer starts) and inter-token latency (the gap between tokens while it writes). The two numbers users feel."]
+      - [Throughput and goodput, "Throughput is tokens or requests per second across all users. Goodput counts only requests that met their latency target, so an overloaded server can't look good."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: chat, label: "Chat users", kind: person, at: [0, 0]}
+        - {id: batch, label: "Batch jobs", kind: app, at: [0, 2]}
+        - {id: bgw, label: "Batch gateway\n+ job queue", kind: tool, at: [1, 2]}
+        - {id: gw, label: "Inference gateway\n(Gateway API)", kind: platform, at: [1, 1]}
+        - {id: epp, label: "Endpoint picker\n(scheduler)", kind: platform, at: [2, 1]}
+        - {id: fc, label: "Priority queues\n(flow control)", kind: guard, at: [2, 0]}
+        - {id: pre, label: "Prefill pods\n(vLLM)", kind: model, at: [3, 0.4]}
+        - {id: dec, label: "Decode pods\n(vLLM + draft model)", kind: model, at: [3, 1.6]}
+        - {id: kv, label: "KV cache\n(GPU, CPU, disk)", kind: data, at: [4, 1]}
+      steps:
+        - [chat, gw, "Chat requests arrive marked as interactive (high priority)."]
+        - [batch, bgw, "Batch work is submitted as a file of requests or as queued jobs (UC7, UC8)."]
+        - [bgw, gw, "Batch requests are fed in at a bounded rate, marked low priority."]
+        - [gw, epp, "The gateway asks the endpoint picker which model pod should serve each request."]
+        - [epp, fc, "When every pod is full, requests wait in priority queues; interactive goes first (UC9)."]
+        - [epp, pre, "Pick the pod with the best prefix-cache hit and the lowest load (UC7)."]
+        - [pre, dec, "With disaggregated serving, the prompt's KV cache is handed to a decode pod."]
+        - [dec, kv, "Cache blocks are kept for reuse; spare blocks move to CPU memory or disk. A draft model speeds up writing (UC10)."]
+    landscape:
+      - category: "Inference engine"
+        rhoai: "vLLM (Red Hat AI Inference Server) in KServe"
+        oss: "vLLM, SGLang, TensorRT-LLM, llama.cpp"
+        cloud: "Amazon SageMaker AI and Bedrock, Azure AI Foundry, Google Vertex AI, NVIDIA NIM, Databricks Model Serving, Fireworks AI, Together AI, Baseten"
+        pick: "vLLM is the common default on your own GPUs; TensorRT-LLM for the last bit of speed on NVIDIA; managed endpoints when you don't want to run GPUs."
+      - category: "Inference-aware routing"
+        rhoai: "Distributed Inference with llm-d (LLMInferenceService, endpoint picker, openshift-ai-inference gateway)"
+        oss: "llm-d, Gateway API Inference Extension, NVIDIA Dynamo, AIBrix, SGLang router"
+        cloud: "GKE Inference Gateway; routing built into managed endpoints"
+        pick: "Use a cache- and load-aware router as soon as you run more than one replica of a model; round-robin wastes the cache."
+      - category: "Disaggregated serving and KV-cache tiers"
+        rhoai: "llm-d prefill/decode deployments, hierarchical KV cache tiering"
+        oss: "llm-d, NVIDIA Dynamo, LMCache, Mooncake, NIXL (KV transfer)"
+        cloud: "NVIDIA Dynamo on the major clouds"
+        pick: "Worth it for long prompts at high load with fast GPU links; extra moving parts for short chat."
+      - category: "Batch inference"
+        rhoai: "llm-d batch gateway (OpenAI Batch API style), Kueue for batch jobs"
+        oss: "vLLM offline mode, Ray Data, Kueue"
+        cloud: "Amazon Bedrock batch inference, Azure OpenAI Batch, Vertex AI batch prediction, OpenAI Batch API, Anthropic Message Batches, Databricks ai_query"
+        pick: "Anything that can wait hours should go through a batch path: cheaper and it stays out of the way of live users."
+      - category: "Priority and fairness"
+        rhoai: "llm-d flow control with InferenceObjectives (priority per request)"
+        oss: "Gateway API Inference Extension (InferenceObjective, flow control), Kueue for jobs"
+        cloud: "Provisioned throughput (Bedrock, Vertex AI) and provisioned throughput units (Azure OpenAI); OpenAI priority processing"
+        pick: "Shared pools with priorities use GPUs better; separate pools are simpler and isolate noisy neighbours fully."
+      - category: "Speculative decoding"
+        rhoai: "vLLM speculative decoding with EAGLE-3 speculators (Red Hat publishes some on Hugging Face), custom draft model training"
+        oss: "vLLM, SGLang and TensorRT-LLM (EAGLE, Medusa, MTP, n-gram), speculators library"
+        cloud: "Built into many managed endpoints (for example Fireworks AI, Together AI)"
+        pick: "Turn it on for latency-sensitive, low-concurrency traffic; measure acceptance rate and re-check at peak load."
+      - category: "Load testing and benchmarking"
+        rhoai: "GuideLLM"
+        oss: "GuideLLM, vllm bench, NVIDIA AIPerf, Kubernetes inference-perf"
+        cloud: "Benchmark tools in SageMaker AI and Azure AI Foundry"
+        pick: "Test with realistic prompt lengths, shared prefixes and arrival rates; report percentiles at a stated concurrency."
+    same_names: "The model-pod picker is the endpoint picker (EPP) in the Gateway API Inference Extension and llm-d, the router in NVIDIA Dynamo and SGLang, and the gateway plugin in AIBrix. A group of model pods is an InferencePool. Request priority is an InferenceObjective in llm-d, provisioned throughput in Bedrock and Vertex AI, and PTUs in Azure OpenAI. TPOT (time per output token) and ITL are close cousins: TPOT is one average per answer, ITL keeps every gap."
+    read:
+      - [Optimize, "Optimize inference performance", "Tune vLLM inference performance"]
+      - [Optimize, "Optimize inference performance", "Batch inference with Distributed Inference with llm-d"]
+      - [Optimize, "Optimize inference performance", "Configure request routing for Distributed Inference with llm-d"]
+      - [Optimize, "Scale model serving for demand", "Manage mixed workloads by using priority queuing"]
+      - [Optimize, "Scale model serving for demand", "Scaling approaches for LLM inference"]
+      - [Optimize, "Scale model serving for demand", "Configuring KEDA autoscaling for a disaggregated prefill/decode deployment"]
+      - [Optimize, "Optimize inference performance", "Introduction to speculative decoding"]
+      - [Optimize, "Optimize inference performance", "Training a custom draft model"]
+      - [Optimize, "Configure memory optimization for Distributed Inference with llm-d", "Hierarchical KV cache tiering for Distributed Inference with llm-d"]
+      - [Observe, "Monitor model serving health", "Monitor inference scheduling and batch workloads"]
+    upstream:
+      - ["llm-d", "https://llm-d.ai/"]
+      - ["Gateway API Inference Extension", "https://gateway-api-inference-extension.sigs.k8s.io/"]
+      - ["vLLM documentation", "https://docs.vllm.ai/"]
+      - ["Speculators (vLLM project)", "https://github.com/vllm-project/speculators"]
+    selfcheck_sources:
+      - ["Acing AI: LLM inference interview questions", "https://acingai.com/articles/llm-inference-interview-questions"]
+      - ["systemdesign.academy: 50 LLM inference interview questions", "https://www.systemdesign.academy/llm-inference-interview-questions"]
+      - ["ombharatiya: AI Engineer Interview Questions, inference and production (GitHub)", "https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/08-inference-and-production/questions.md"]
+      - ["DataScienceHired: LLM inference interview questions", "https://datasciencehired.com/blog/llm-inference-interview-questions/"]
+    selfcheck:
+      - level: Senior
+        q: "Live chat and a nightly batch job share the same GPU pool. Design it so batch never hurts chat latency, but GPUs don't sit idle."
+        a: |
+          Use layers, from coarse to fine (UC8, UC9):
+          1. **Admission**: batch goes through a batch API or a job queue (Kueue) with a quota, so only a bounded amount of batch work is in flight.
+          2. **Priority at the router**: every request carries a priority (interactive high, batch low). When pods are saturated, flow control holds requests and releases the high band first.
+          3. **Shed or queue**: batch can be marked sheddable (dropped and retried later) or simply queued. Pick per workload.
+          4. **Client behaviour**: batch clients use limited concurrency, timeouts and retries with backoff and jitter, and are resumable.
+          Watch chat TTFT p95 as the SLO and batch throughput as the second goal. The alternative is **separate pools**: simpler and fully isolated, but idle GPUs at night or at peak. Priorities only matter under saturation, so test at full load.
+      - level: Senior
+        q: "Why does a normal round-robin load balancer work badly for LLM serving, and what should replace it?"
+        a: |
+          - Requests differ hugely in cost (10 tokens vs 30,000 tokens), so counting requests or connections says little about real load. Long requests pile up on one pod while others are idle.
+          - Round-robin ignores the **KV cache**: a follow-up question lands on a pod that has never seen the conversation, so the whole prompt is processed again.
+          An **inference-aware router** (endpoint picker in llm-d / Gateway API Inference Extension) scores each pod on queue length, KV-cache use and prefix-cache hit, and picks the best (UC7 uses exactly these scorers).
+          Trap: routing **only** by cache hit creates hot spots. All users with the same system prompt go to one pod, which then queues. Weigh load against cache so a warm pod wins only while it has room.
+      - level: Senior
+        q: "Estimate how much GPU memory the KV cache needs and explain what happens when it runs out."
+        a: |
+          Per token: `2 (key and value) × layers × KV heads × head size × bytes per number`. Multiply by tokens in flight (context length × concurrent requests). For long contexts this can be larger than the model weights.
+          When it runs out, the server stops admitting new requests and may **pre-empt** running ones (swap their cache out or recompute later), so latency jumps.
+          Levers:
+          - Fewer KV heads by design (grouped-query attention) or an FP8 KV cache (half the memory).
+          - Paged memory (vLLM's PagedAttention) to avoid waste.
+          - Limits on max context and max concurrent sequences.
+          - Offload cold cache blocks to CPU memory or disk (KV tiering) instead of throwing them away.
+          - More GPUs, or a smaller or quantized model.
+      - level: Senior
+        q: "When is disaggregated prefill/decode serving worth it, and what does it cost?"
+        a: |
+          **Problem it solves**: a long prompt's prefill takes the GPU for a while, and every user mid-answer on that pod sees a pause (ITL spike). Separating prefill pods from decode pods removes that interference and lets each side scale on its own.
+          **Worth it** when prompts are long (RAG, documents, code), traffic is high and you have fast links between GPUs (NVLink, RDMA).
+          **Costs**:
+          - The KV cache must be copied from prefill to decode pods (needs a fast transfer library such as NIXL).
+          - More moving parts to run, tune and autoscale (two pools with different ratios).
+          - Lower total throughput is possible for short prompts.
+          Try **chunked prefill** first: it splits long prompts into pieces mixed with decode steps on the same pod and often fixes ITL spikes with no extra infrastructure.
+      - level: Senior
+        q: "Speculative decoding: how does it work, when does it help, and when can it make things slower?"
+        a: |
+          A small draft model (or extra heads such as EAGLE-3 or MTP) guesses the next k tokens; the big model checks all k in **one** forward pass. Matching tokens are kept, the first wrong one is replaced by the big model's own choice. **Output is the same** as without it.
+          - **Helps** when the GPU has spare compute: few concurrent users, latency-sensitive chat. UC10 is designed to show about 1.5-2.5x tokens per second at concurrency 1.
+          - **Hurts or fades** at high concurrency: the GPU is already busy, rejected guesses are wasted work, and the draft model takes memory from the KV cache.
+          - Key metric: **acceptance rate** (or mean accepted length). A draft model trained on other kinds of text accepts little; retrain it on your own traffic.
+          Always quote the speed-up together with the batch size it was measured at.
+      - level: Senior
+        q: "What latency and throughput metrics do you put in the SLO for an LLM service, and how do you benchmark it honestly?"
+        a: |
+          - **TTFT** (queue wait + prefill): what users feel before text appears.
+          - **ITL** (each gap between tokens) or TPOT (average per answer): smoothness while writing. ITL shows mid-answer freezes that an average hides.
+          - **Throughput** (tokens/s) for cost, and **goodput** (requests per second that met the SLO) so an overloaded server doesn't look good.
+          - Errors, queue depth and KV-cache use as saturation signals.
+          Honest benchmarks: realistic prompt and output lengths, real shared prefixes, open-loop arrivals (requests keep coming even if the server is slow), a sweep of rates to find the knee, and **p95/p99 with the concurrency stated**. Bucket results by prompt length.
+      - level: Senior
+        q: "How do you autoscale LLM serving, and which metric do you scale on?"
+        a: |
+          - **Not CPU, and not GPU utilisation**: a GPU shows ~100% busy at 4 users and at 48 users.
+          - Scale on **queue depth / running + waiting requests**, KV-cache use, or TTFT against target (KEDA reading vLLM metrics from Prometheus is a common pattern).
+          - **Cold starts are long** (pulling a multi-GB model and loading it to the GPU takes minutes): keep a warm minimum, cache model images on nodes, scale early, scale down slowly.
+          - **Scale to zero** only for rarely used models, and only with something that holds requests while a pod starts (flow control can queue them instead of failing them).
+          - With disaggregation, prefill and decode pools scale on different signals.
+      - level: Senior
+        q: "Your prefix-cache hit rate is near zero although every request uses the same long system prompt. What is going on, and how do you design prompts for caching?"
+        a: |
+          Prefix caching matches tokens from the **start** and stops at the first difference. Usual causes:
+          - Something changing at the top: a timestamp, user name or request ID in the system prompt.
+          - Different whitespace or ordering of tools and documents between requests.
+          - Requests spread across replicas by round-robin, so each pod sees the prefix rarely and evicts it.
+          - Cache too small (memory taken by long contexts), so blocks are evicted before reuse.
+          Design: **stable parts first** (system prompt, tool list, shared documents), changing parts last; keep templates byte-identical; use prefix-aware routing; consider KV offload tiers for returning users. Also think about multi-tenant sharing: a shared cache between tenants is a possible side channel, so isolate where that matters.
+      - level: Senior
+        q: "Design a job that summarises 10 million documents with an LLM. What matters?"
+        a: |
+          - **Use a batch path**: a batch API or batch gateway, or your own driver jobs in a queue (Kueue), running off-peak and at low priority.
+          - **Concurrency**: enough to keep all replicas' batches full (about the sum of their max concurrent sequences), not more; above that requests only wait and time out.
+          - **Retries**: only on timeouts, 429 and 5xx, with exponential backoff and jitter and a retry budget, so a struggling server is not hammered.
+          - **Idempotent and resumable**: a stable ID per document, results written as they finish, completed ones skipped on restart (UC7's client does this).
+          - **Cost**: shorter prompts and outputs, a smaller model if quality allows, and measuring cost per document.
+          - **Quality**: sample outputs and score them; log failures to a dead-letter list instead of losing them.
+      - level: Senior
+        q: "How do you plan GPU capacity and cost for a new LLM service?"
+        a: |
+          1. Load-test one replica with realistic traffic and find the **knee**: the rate where TTFT/ITL p95 starts to break the SLO.
+          2. Run each replica at about 70-80% of the knee; divide the peak rate by that and add spare for failures and rollouts.
+          3. Decide the layout: if the model fits on one GPU, **replicas** usually beat splitting it; use tensor parallelism when it doesn't fit or single-request latency must drop (needs fast GPU links).
+          4. Compute **cost per million tokens** = GPU cost per hour ÷ measured tokens per hour at realistic concurrency, and compare with a managed API at your volume.
+          5. Re-check after every change of model, quantization, prompt length or feature (speculative decoding, disaggregation): the bottleneck moves.
+    ucs: [uc7, uc8, uc9, uc10]
+
+ucs:
+  uc7:
+    title: "Batch inference with llm-d"
+    day: 3
+    problem: "Summarise a 500-document corpus through a model served by llm-d, with controlled concurrency, timeouts and retries."
+    example: "An insurer wants a 3-sentence summary and a category for every claim note written overnight, without overloading the shared model."
+    flows:
+      - name: "Serving with llm-d"
+        nodes:
+          - {id: isvc, label: "LLMInferenceService\n(one YAML)", kind: platform, at: [0, 0]}
+          - {id: gw, label: "Inference gateway\n+ HTTPRoute", kind: platform, at: [1, 0]}
+          - {id: epp, label: "Endpoint picker\n(scheduler pod)", kind: platform, at: [2, 0]}
+          - {id: v1, label: "vLLM pod 1\n(prefix caching)", kind: model, at: [3, 0]}
+          - {id: v2, label: "vLLM pod 2\n(optional)", kind: model, at: [3, 1]}
+        steps:
+          - [isvc, gw, "Applying the service creates the route on RHOAI's inference gateway (after the lab fixed its missing TLS certificate)."]
+          - [gw, epp, "Each request is handed to the endpoint picker."]
+          - [epp, v1, "It scores the pods on queue length, KV-cache use and prefix-cache hit, and picks the best."]
+          - [epp, v2, "With 2 replicas (2 GPUs), load is spread across both."]
+      - name: "The batch run"
+        nodes:
+          - {id: gen, label: "Corpus generator\n500 documents", kind: data, at: [0, 0]}
+          - {id: cli, label: "Batch client\n(batch_summarize.py)", kind: code, at: [1, 0]}
+          - {id: gw2, label: "Inference gateway\n→ llm-d pool", kind: platform, at: [2, 0]}
+          - {id: res, label: "results.jsonl +\nsummary.json", kind: data, at: [1, 1.2]}
+        steps:
+          - [gen, cli, "A Job generates the documents; ones already in results.jsonl are skipped (resumable)."]
+          - [cli, gw2, "Send at most N requests at once, each with a timeout; retry timeouts, 429 and 5xx with backoff and jitter."]
+          - [gw2, cli, "Summaries and categories come back."]
+          - [cli, res, "Write one line per document, plus docs per minute, p50/p95 latency, retries and errors."]
+    badges:
+      rhoai: ["LLMInferenceService (Distributed Inference with llm-d)", "openshift-ai-inference gateway", "Endpoint picker (scheduler)", "vLLM runtime"]
+      openshift: ["Gateway API (Gateway, HTTPRoute)", "cert-manager Certificate", "Job + ConfigMap"]
+      other: []
+      code: ["batch_summarize.py (async client, retries, resume)", "generate_corpus.py"]
+    result: "The llm-d service was Ready in about 3.5 minutes and answered chat requests through the inference gateway (PASS). The test report does not record the batch throughput numbers."
+    lesson: "Client concurrency above what the servers can batch (the sum of --max-num-seqs) only creates queues and timeouts. Batch clients must retry with backoff and be resumable."
+    gotcha: "On the fresh lab cluster RHOAI's inference gateway pointed to a TLS Secret that did not exist (listener not Programmed) and only accepted routes from a fixed list of namespaces; the lab adds a Certificate and the ai-models namespace."
+    shots: [uc7-1.png, uc7-2.png, uc7-3.png]
+  uc8:
+    title: "Batch Gateway and latency protection"
+    day: 3
+    status: "Not run on the cluster"
+    problem: "Keep offline batch traffic from slowing down interactive users on the same GPUs."
+    example: "A bank runs nightly report generation on the same model as its customer chatbot, and the chatbot must stay fast."
+    flows:
+      - name: "Three layers of protection"
+        nodes:
+          - {id: drv, label: "Batch driver Jobs\n(ai-batch)", kind: app, at: [0, 0]}
+          - {id: kq, label: "Kueue\n(quota, low priority)", kind: guard, at: [1, 0]}
+          - {id: chat, label: "Interactive\nlatency probe", kind: person, at: [1, 1]}
+          - {id: sub, label: "submit_batch.py\n(file of requests)", kind: code, at: [0, 2]}
+          - {id: bg, label: "Batch Gateway\n(/v1/batches)", kind: platform, at: [1, 2]}
+          - {id: epp, label: "Endpoint picker\n+ objectives", kind: guard, at: [2, 1]}
+          - {id: v, label: "vLLM\n(granite-llmd)", kind: model, at: [3, 1]}
+        steps:
+          - [drv, kq, "Driver Jobs start suspended; Kueue lets only as many run as the quota allows."]
+          - [kq, epp, "Admitted drivers send requests tagged batch (priority -10, may be dropped)."]
+          - [chat, epp, "Interactive requests are tagged interactive (priority 100) by a header."]
+          - [sub, bg, "Or upload a file of requests and create a batch (OpenAI Batch API style)."]
+          - [bg, epp, "The Batch Gateway's processor feeds them in at its own pace."]
+          - [epp, v, "Under saturation interactive goes first; batch waits or is shed and retried."]
+      - name: "The experiment"
+        nodes:
+          - {id: p1, label: "Phase 1\nbaseline", kind: code, at: [0, 0]}
+          - {id: p2, label: "Phase 2\nbatch flood, no priority", kind: code, at: [1, 0]}
+          - {id: p3, label: "Phase 3\nbatch flood + priority", kind: code, at: [2, 0]}
+          - {id: rep, label: "report.md\nTTFT p95 per phase", kind: data, at: [3, 0]}
+        steps:
+          - [p1, p2, "Measure interactive TTFT with no batch for 2 minutes."]
+          - [p2, p3, "Run UC7's batch client at high concurrency and measure again."]
+          - [p3, rep, "Tag batch low and interactive high; measure a third time and compare."]
+    badges:
+      rhoai: ["Batch Gateway (DSC aigateway.batchGateway)", "InferenceObjectives on the llm-d pool", "Kueue (Red Hat build)"]
+      openshift: ["ClusterQueue, LocalQueue, WorkloadPriorityClass", "Namespace ai-batch"]
+      other: []
+      code: ["experiment.sh + latency_probe.py", "submit_batch.py"]
+    result: "Designed to show interactive TTFT p95 rising sharply while batch floods the pool without priority, and returning close to baseline with priorities on, while batch still makes progress."
+    lesson: "Protect latency at several levels: limit how much batch runs (queue), mark what matters (priority), and let batch be dropped and retried."
+    gotcha: "Priority only matters when the GPU is saturated. If phases 2 and 3 look the same, the batch load was too small: raise its concurrency."
+    shots: []
+  uc9:
+    title: "Priority-aware GPU sharing (flow control)"
+    day: 3
+    problem: "Two tiers share one llm-d pool: interactive users and batch analytics. Under load, interactive requests must jump the queue."
+    example: "A retailer's customer-facing assistant and its internal catalogue-tagging job share GPUs; shoppers must not wait behind the job."
+    flows:
+      - name: "Two tiers, one pool"
+        nodes:
+          - {id: hi, label: "High tier\n(interactive)", kind: person, at: [0, 0]}
+          - {id: lo, label: "Low tier\n(batch analytics)", kind: app, at: [0, 2]}
+          - {id: gw, label: "Inference\ngateway", kind: platform, at: [1, 1]}
+          - {id: epp, label: "Endpoint picker\n(flow control on)", kind: platform, at: [2, 1]}
+          - {id: q, label: "Priority bands\n100 | 0", kind: guard, at: [2, 0]}
+          - {id: v, label: "vLLM pod", kind: model, at: [3, 1]}
+        steps:
+          - [hi, gw, "Short requests with the header for objective interactive."]
+          - [lo, gw, "A flood of long requests with objective batch."]
+          - [gw, epp, "Every request goes to the endpoint picker."]
+          - [epp, q, "When the pod is saturated, requests are held in one queue per priority."]
+          - [q, epp, "The highest band is released first; batch waits."]
+          - [epp, v, "Requests are dispatched to the vLLM pod."]
+      - name: "Switching it on"
+        nodes:
+          - {id: cm, label: "EPP config\n(flowControl gate)", kind: data, at: [0, 0]}
+          - {id: obj, label: "InferenceObjectives\ninteractive 100, batch 0", kind: guard, at: [0, 1]}
+          - {id: isvc, label: "LLMInferenceService\n(scheduler config ref)", kind: platform, at: [1, 0]}
+          - {id: epp2, label: "EPP pod restarts\n(vLLM untouched)", kind: platform, at: [2, 0]}
+          - {id: demo, label: "priority_demo.py\n(both tiers at once)", kind: code, at: [2, 1]}
+        steps:
+          - [cm, isvc, "Patch the service so its scheduler reads the ConfigMap."]
+          - [isvc, epp2, "Only the scheduler pod rolls; the model pods keep serving."]
+          - [obj, epp2, "Objectives map the request header to a priority."]
+          - [demo, epp2, "Flood both tiers together and compare TTFT per tier."]
+    badges:
+      rhoai: ["llm-d endpoint picker with flow control", "InferenceObjective (llm-d.ai/v1alpha2)", "LLMInferenceService scheduler config"]
+      openshift: ["ConfigMap"]
+      other: []
+      code: ["priority_demo.py"]
+    result: "High tier TTFT p95 0.33 s vs low tier 1.24 s; low tier total latency p50 29 s; 0 errors."
+    lesson: "Priority is a trade, not a free win: interactive stays fast because batch gets slower. Choose per workload whether low priority queues (priority 0) or can be dropped (negative)."
+    gotcha: "The EPP has a strict config parser: the saturationDetector block made it crash-loop. Removing the block (using defaults) fixed it, so check the scheduler logs after every config change."
+    shots: [uc9-1.png, uc9-2.png]
+  uc10:
+    title: "Speculative decoding"
+    day: 3
+    status: "Not run on the cluster"
+    problem: "Generate more tokens per step of the big model, and measure the real speed-up."
+    example: "A coding assistant wants answers to stream twice as fast for single users, without changing what the model writes."
+    flows:
+      - name: "Training a speculator (EAGLE-3)"
+        nodes:
+          - {id: p, label: "In-domain\nprompts", kind: data, at: [0, 0]}
+          - {id: t, label: "Target model\n(Granite 8B)", kind: model, at: [1, 0]}
+          - {id: h, label: "Hidden states", kind: data, at: [2, 0]}
+          - {id: tr, label: "Training Job\n(1-4 h, 1 GPU)", kind: code, at: [3, 0]}
+          - {id: s, label: "Speculator\n(small draft head)", kind: model, at: [4, 0]}
+        steps:
+          - [p, t, "Run typical prompts through the big model."]
+          - [t, h, "Save its internal states for each token."]
+          - [h, tr, "Train a small head to predict what the big model will say next."]
+          - [tr, s, "Save the speculator next to the model."]
+      - name: "Serving and measuring"
+        nodes:
+          - {id: u, label: "Request", kind: person, at: [0, 1]}
+          - {id: v, label: "vLLM with\nspeculative config", kind: platform, at: [1, 1]}
+          - {id: d, label: "Speculator\nguesses k tokens", kind: model, at: [2, 0]}
+          - {id: tg, label: "Target model\nchecks in one pass", kind: model, at: [2, 2]}
+          - {id: b, label: "Benchmark +\nacceptance metrics", kind: code, at: [3, 1]}
+        steps:
+          - [u, v, "A request arrives."]
+          - [v, d, "The draft head cheaply guesses the next few tokens."]
+          - [d, tg, "The big model verifies all guesses in one forward pass."]
+          - [tg, v, "Correct guesses are kept; the first wrong one is replaced. Output is unchanged."]
+          - [v, b, "Compare tokens/s with the baseline at concurrency 1 and 16, and read the acceptance rate."]
+    badges:
+      rhoai: ["KServe InferenceService (vLLM runtime)", "Speculative decoding in vLLM"]
+      openshift: ["PVC (100 Gi)", "Training Job"]
+      other: ["speculators library", "RedHatAI published speculator (prebuilt mode)"]
+      code: ["train_speculator.sh", "spec_metrics.py", "benchmark comparison"]
+    result: "Designed to show about 1.5-2.5x tokens per second per request at concurrency 1, a smaller (or negative) gain at concurrency 16, and an acceptance rate that should be above about 0.6."
+    lesson: "Speculative decoding buys latency with spare compute. It shines with few users and fades when the GPU is already busy."
+    gotcha: "No Granite speculator is published, so you either train one (1-4 hours) or use the prebuilt Qwen3-8B pair, which needs 2 free GPUs. A low acceptance rate means the speculator does not match your traffic."
+    shots: []

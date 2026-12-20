@@ -1,0 +1,299 @@
+# Area 8: Evaluation and quality. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a08:
+    num: 8
+    title: "Evaluation and quality"
+    tagline: "Prove a model or AI app is good enough before it ships, and keep proving it after."
+    learn:
+      - "How to test a model offline: standard benchmarks, your own task set, an AI judge, and latency under load."
+      - "How to turn those numbers into a release gate in CI/CD, and pick between models with a weighted, written decision."
+      - "How to keep checking quality after release: shadow and A-B tests, online signals, and feeding real failures back into the tests."
+    concepts:
+      - [Benchmark, "A public, fixed test (arc_easy, hellaswag, gsm8k, truthfulqa) that gives a comparable score. Good for a first sanity check, poor at telling you how a model does on YOUR task."]
+      - [lm-eval, "lm-evaluation-harness: the common open-source tool that runs hundreds of benchmarks against a model with the same settings. TrustyAI's LMEvalJob runs it on Kubernetes."]
+      - [Task eval set, "Your own labelled examples (questions with right answers, tickets with right labels). Small (50-500) but the only score that matches your use case."]
+      - [Golden set, "A frozen, versioned eval set used for every release, so scores can be compared over time. Kept apart from anything used to tune prompts."]
+      - [LLM-as-judge, "A second model grades open-ended answers against a rubric (correct? grounded? polite?). Cheap at scale, but biased (prefers long answers, the first option, its own family) so it must be checked against human labels."]
+      - [RAG metrics, "Score retrieval and answering separately: did search find the right passage (recall, MRR), is the answer supported by it (faithfulness), does it answer the question (relevance)."]
+      - [Performance SLA, "Latency and capacity targets: time to first token (TTFT), time between tokens (ITL), error rate and tokens per second at a given load. GuideLLM measures them."]
+      - [Regression gate, "An automatic pass/fail step in CI/CD: run the evals, compare with thresholds and the current version, block promotion on failure."]
+      - [Offline vs online eval, "Offline: fixed test sets before release, repeatable and safe. Online: signals from real traffic after release (retries, thumbs down, escalations, sampled judging)."]
+      - [Shadow testing, "Send a copy of real requests to the new version and compare its answers without showing them to users."]
+      - [A-B / canary, "Give a small share of users the new version and compare business and quality signals before rolling it out to everyone."]
+      - [Model selection matrix, "Score candidate models on your tasks, latency and cost, apply hard requirements (must call tools, fit the context), then weight the rest. The written result is the decision record."]
+      - [Five pillars, "Correctness, safety, fairness, robustness and efficiency: a rounded view, so a model that wins on accuracy but fails fairness is caught."]
+      - [EvalHub / TrustyAI, "Red Hat's evaluation stack: TrustyAI runs LMEvalJobs and other providers (garak, ragas, GuideLLM); EvalHub is the service and dashboard page that runs curated collections and records results in MLflow."]
+    big_picture:
+      name: "From candidate model to trusted production"
+      nodes:
+        - {id: cat, label: "Model catalog\n(candidates)", kind: data, at: [0, 1]}
+        - {id: sel, label: "Selection matrix\n(your tasks, cost)", kind: code, at: [1, 1]}
+        - {id: off, label: "Offline eval\nbenchmarks + task set", kind: tool, at: [2, 0]}
+        - {id: judge, label: "Judge model\n(grades answers)", kind: model, at: [2, 2]}
+        - {id: gate, label: "Release gate\n(CI/CD pipeline)", kind: guard, at: [3, 1]}
+        - {id: shadow, label: "Shadow, then\ncanary / A-B", kind: platform, at: [4, 1]}
+        - {id: prod, label: "Production\napp", kind: app, at: [5, 1]}
+        - {id: mon, label: "Online monitoring\n(quality, drift)", kind: platform, at: [5, 2.3]}
+        - {id: es, label: "Eval sets\n(golden + failures)", kind: data, at: [1, 2.3]}
+      steps:
+        - [cat, sel, "Shortlist candidates and score them on your own tasks, latency and cost (UC14)."]
+        - [sel, off, "Run standard benchmarks and your task set against the chosen model (UC11, UC32)."]
+        - [off, judge, "Open-ended answers are graded by a judge model with a rubric."]
+        - [off, gate, "Scores go to the gate: every required threshold must pass."]
+        - [judge, gate, "Judge scores count too, after they were checked against human labels."]
+        - [gate, shadow, "Passed: copy real traffic to it, then give a small share of users the new version."]
+        - [shadow, prod, "Promote when the online numbers hold; keep one-switch rollback."]
+        - [prod, mon, "Watch retries, complaints, refusals, cost, latency and drift."]
+        - [mon, es, "Real failures become new test cases."]
+        - [es, off, "The next release is tested against them, so old bugs cannot come back."]
+    landscape:
+      - category: "Benchmark runner"
+        rhoai: "TrustyAI `LMEvalJob` (lm-evaluation-harness); EvalHub providers (lm-eval, lighteval, inspect)"
+        oss: "lm-evaluation-harness, lighteval, Inspect AI, HELM, NVIDIA NeMo Evaluator"
+        cloud: "Amazon Bedrock model evaluation, Azure AI Foundry evaluations, Google Vertex AI Gen AI evaluation service"
+        pick: "Use public benchmarks to screen and to catch damage after quantizing or fine-tuning; never as the only release signal."
+      - category: "App and LLM-judge eval"
+        rhoai: "EvalHub providers (deepeval, ragas); own scripts in the labs (`accuracy_eval.py`, `evaluate.py`)"
+        oss: "promptfoo, DeepEval, Ragas, OpenAI Evals, MLflow GenAI evaluation"
+        cloud: "LangSmith, Braintrust, Arize, Weights & Biases Weave, Databricks Mosaic AI Agent Evaluation, Snowflake AI Observability (TruLens)"
+        pick: "A framework that runs your labelled set in CI and keeps judge prompts versioned; managed tools add datasets, review queues and dashboards."
+      - category: "RAG evaluation"
+        rhoai: "ragas provider in EvalHub; AutoRAG scoring (Day 5)"
+        oss: "Ragas, TruLens, DeepEval"
+        cloud: "Bedrock Knowledge Base evaluation, Azure AI Foundry RAG evaluators, Vertex AI evaluation"
+        pick: "Score retrieval and generation separately so you know which half to fix."
+      - category: "Performance / load benchmark"
+        rhoai: "GuideLLM (Job, EvalHub provider)"
+        oss: "GuideLLM, vLLM benchmark scripts, NVIDIA GenAI-Perf / AIPerf, Locust, k6"
+        cloud: "Provider load-testing guides; NVIDIA NIM benchmarking"
+        pick: "Test at your real prompt and answer lengths and concurrency; averages hide the p95 users feel."
+      - category: "Release gate (CI/CD)"
+        rhoai: "OpenShift Pipelines (Tekton) running the gate; MLflow to record runs"
+        oss: "Tekton, Argo Workflows, GitHub Actions, GitLab CI with promptfoo or lm-eval"
+        cloud: "AWS CodePipeline, Azure DevOps, Google Cloud Build calling the eval step"
+        pick: "Same checks on every promotion; a failed gate blocks, a missing result counts as a failure."
+      - category: "Online eval and experiments"
+        rhoai: "Not built in: OpenTelemetry traces and metrics (Day 4/10) plus your own sampling"
+        oss: "Langfuse, Arize Phoenix, OpenTelemetry GenAI conventions, Argo Rollouts / Flagger for canaries"
+        cloud: "Datadog LLM Observability, LaunchDarkly, Statsig, Optimizely, Amazon CloudWatch / Azure Monitor"
+        pick: "Log every request with its version so online signals can be compared per version."
+      - category: "Model comparison and selection"
+        rhoai: "AI hub model catalog with performance data; your own matrix (UC14)"
+        oss: "Hugging Face model cards and leaderboards, LMArena"
+        cloud: "Artificial Analysis, Bedrock and Vertex model comparison, Azure AI Foundry model leaderboards"
+        pick: "Public leaderboards to shortlist; your own tasks, latency and cost to decide."
+      - category: "Monitoring fairness and drift"
+        rhoai: "TrustyAI bias and data-drift monitoring"
+        oss: "Evidently, NannyML, Fairlearn, AIF360"
+        cloud: "Amazon SageMaker Model Monitor and Clarify, Azure ML monitoring, Vertex AI Model Monitoring"
+        pick: "Classic for tabular models; for LLMs combine it with sampled judging of real traffic."
+    same_names: "A benchmark run is an LMEvalJob in TrustyAI, an evaluation job in Bedrock, an evaluation run in Azure AI Foundry and an EvalTask in Vertex AI. An eval set is a golden set, test set or dataset; a release gate is a quality gate, eval gate or promotion check. LLM-as-judge is also called model-graded eval, autorater (Google) or AI-assisted evaluator (Azure)."
+    read:
+      - [Develop, "Evaluate AI system quality", "How AI system evaluation works in OpenShift AI"]
+      - [Develop, "Evaluate AI system quality", "Evaluation tools and frameworks"]
+      - [Develop, "Evaluate AI system quality", "Evaluate LLMs with LM-Eval"]
+      - [Develop, "Evaluate AI system quality", "Customize collections and providers in EvalHub"]
+      - [Develop, "Evaluate AI system quality", "Generate and use evaluation cards"]
+      - [Develop, "Evaluate AI system quality", "Generate evaluation data for tool calling"]
+      - [Develop, "Register, version, govern, and discover models", "Evaluate models in the model catalog"]
+      - [Develop, "Develop models from experiment to production", "Track machine learning experiments with MLflow"]
+      - [Observe, "Monitor model performance and fairness", "Monitor data drift"]
+    upstream:
+      - ["lm-evaluation-harness", "https://github.com/EleutherAI/lm-evaluation-harness"]
+      - ["GuideLLM", "https://github.com/vllm-project/guidellm"]
+      - ["TrustyAI", "https://github.com/trustyai-explainability"]
+      - ["Ragas", "https://docs.ragas.io/"]
+      - ["promptfoo", "https://www.promptfoo.dev/docs/intro/"]
+    selfcheck_sources:
+      - ["Vibe Engines: 51 LLM evals interview questions", "https://vibeengines.com/handbook/llm-evals-interview"]
+      - ["PracHub: LLM evaluation interview questions", "https://prachub.com/resources/llm-evaluation-interview-questions-evals-llm-as-judge-drift-and-production-quality"]
+      - ["landedjobs/awesome-ai-engineer-interview: evals and LLM-as-judge (GitHub)", "https://github.com/landedjobs/awesome-ai-engineer-interview/blob/main/content/04-evals-and-llm-as-judge.md"]
+    selfcheck:
+      - level: Senior
+        q: "Design the evaluation for a customer-support assistant before launch. Where do you start?"
+        a: |
+          Start from the **decision** and the business outcome (resolved tickets, safe escalation, policy followed), not from a metric.
+          1. Read 50-100 real conversations or traces and group the failure types.
+          2. Build an eval set from them: sample real traffic by task, language, customer tier and risk; add known failures, edge cases and attacks.
+          3. Pick the cheapest grader that fits each behaviour: code checks for JSON, citations and tool arguments; a judge with a rubric for helpfulness; people for high-risk or disputed cases.
+          4. Track latency and cost per resolved ticket next to quality.
+          5. Freeze a release set, keep a hidden set, and wire it into the release gate.
+      - level: Senior
+        q: "Why are public benchmarks like MMLU or hellaswag not enough to choose or release a model?"
+        a: |
+          - They test general knowledge, not your task. In UC14 the 70B model was best at reasoning (100%) but called no tools, so it was useless for agents.
+          - **Contamination**: benchmark questions leak into training data, so scores rise without real skill.
+          - Scores depend on settings (few-shot count, prompt format, log-probabilities vs generated text), so two "hellaswag" numbers are often not comparable.
+          Use them to screen candidates and to catch damage after quantizing or fine-tuning (UC32 compares full precision with W8A8). Decide with your own task set, latency and cost.
+      - level: Senior
+        q: "How do you make an LLM-as-judge trustworthy?"
+        a: |
+          - **Known biases**: prefers the first option, longer answers and its own model family; can be swayed by confident tone.
+          - **Fixes**: one yes/no question per criterion with a clear rubric and examples; allow "unknown"; swap the order in pairwise tests; use a judge from a different family; ask for the evidence quote.
+          - **Calibrate**: label 100-200 cases by people, measure agreement (e.g. Cohen's kappa around 0.6-0.8 or better), and look at the disagreements.
+          - **Treat the judge as versioned infrastructure**: pin model and prompt; re-check agreement on any change, or scores move while the product did not.
+          - Never let a judge score errors: UC28 got a false PASS because the judge read a 404 error page as "attack blocked".
+      - level: Senior
+        q: "Design a regression gate for model and prompt changes in CI/CD."
+        a: |
+          1. **Inputs pinned**: model version, prompt version, retrieval settings, eval set version, judge version.
+          2. **Checks**: required thresholds (UC11: macro F1 >= 0.80, TTFT p95 <= 1.5 s, ITL p95 <= 80 ms, errors <= 1%) plus "no worse than the current version" on the same examples.
+          3. **Slices**: no regression on critical slices, even if the average goes up; an average F1 hides one weak class.
+          4. **Noise**: repeat stochastic runs or use paired comparisons with a confidence interval, so a 2-point wobble does not block or pass releases by luck.
+          5. **Missing or failed result = fail**, not pass (UC11's gate counts missing LMEval results as failures).
+          6. Output a readable report and a clear action: ship, canary, hold or roll back.
+      - level: Senior
+        q: "Your eval suite gives 91%, then 88%, then 90% on the same model. How do you make a ship / no-ship decision?"
+        a: |
+          The variation comes from sampling, a non-deterministic judge, or serving (batching changes results slightly).
+          - Fix what you can: temperature 0 for graders, pinned versions, same examples in the same order.
+          - Measure the noise: run the suite several times and report a mean with a range or confidence interval.
+          - Compare old and new **on the same examples** (paired), not two separate averages.
+          - Use a minimum meaningful difference: a change smaller than the noise is "no change".
+          - For agents, report pass^k (all k runs succeed), because users see every run, not the best one.
+      - level: Senior
+        q: "The new model wins offline by six points, but after launch users retry more and escalations go up. What do you trust and what do you check?"
+        a: |
+          Trust the **user signals**; offline numbers are a proxy.
+          1. Check the measurement: logging, version tags, dashboards, the online metric itself.
+          2. Compare real traffic with the eval set: new topics, languages, longer inputs.
+          3. Replay both versions on the same production samples and read full traces.
+          4. Slice by segment and task to find where it got worse.
+          5. Suspect the judge: polished, longer answers can fool it while being wrong (e.g. calling a refund tool before checking eligibility).
+          Fix: add the missing cases and deterministic checks to the eval set, recalibrate the judge, and keep an online metric in the gate for the canary.
+      - level: Senior
+        q: "Compare offline evaluation, shadow testing and A-B testing. When do you use each?"
+        a: |
+          - **Offline**: fixed test sets before release. Repeatable, safe, cheap; blind to new kinds of input. Use it on every change as the gate.
+          - **Shadow**: real requests copied to the new version, answers logged but not shown. Finds crashes, latency and big behaviour changes on real data with no user risk. Costs double inference; side-effecting tools must be stubbed.
+          - **A-B / canary**: a share of users gets the new version. The only way to measure real outcomes (resolution, retention). Needs enough traffic, a pre-agreed metric and fast rollback.
+          Typical order: offline gate, then shadow, then a small canary, then a wider A-B.
+      - level: Senior
+        q: "How do you evaluate a RAG system, and how do you find which part is broken?"
+        a: |
+          Score the two halves separately on a labelled set:
+          - **Retrieval**: did the right passage come back, and how high (recall@k, MRR)?
+          - **Generation**: is every claim supported by the passages (faithfulness), does it answer the question (relevance), is it correct?
+          - **Refusal**: does it say "not found" for questions the documents do not answer?
+          If recall is low, fix chunking, embeddings or search. If recall is high but answers are wrong, fix the prompt, the model or the amount of context. In Day 5 recall was 1.0 and the misses were answers that dropped a condition: a generation problem.
+      - level: Senior
+        q: "How do you choose a model for an agent workload between several candidates?"
+        a: |
+          1. **Hard requirements first**: tool calling works, context window fits, p95 latency under the limit, licence and data location OK. Disqualify, don't average away (UC14: DeepSeek-R1 and the CPU 70B failed tool selection and p95).
+          2. **Score on your tasks**: tool selection, argument accuracy, valid JSON, reasoning, plus latency and cost per task.
+          3. **Weight** by what matters (UC14: 30% tool selection, 20% arguments, 20% reasoning, 15% latency, 15% cost) and write it down as a decision record.
+          4. Consider a mix: strongest model for the planner, a cheaper one for simple sub-agents.
+          5. Re-run when models, prices or serving settings change.
+      - level: Senior
+        q: "How do you monitor quality in production when you have no labels yet?"
+        a: |
+          - **Leading signals**: JSON or schema failures, tool errors, invalid citations, refusal rate, retries, rephrased questions, thumbs down, escalations, abandoned sessions, latency, cost per successful task.
+          - **Sampled judging**: a judge scores a small share of real traffic daily; people review a smaller share and the disagreements.
+          - **Drift**: watch input topics and length, retrieval scores and output length over time; alert on sudden changes, especially after a model, prompt or index change.
+          - Tag every request with model, prompt and index version, and join late labels (resolutions, complaints) back to the trace.
+          - Close the loop: reviewed failures go into the regression set.
+    ucs: [uc11, uc14, uc32]
+
+ucs:
+  uc11:
+    title: "Pre-deployment gate"
+    day: 4
+    problem: "Stop a model from being promoted unless it meets accuracy, latency and benchmark targets, and produce a pass/fail report."
+    example: "A bank's support team only lets a new model replace the old one when it labels tickets at least as well and answers within 1.5 seconds."
+    flows:
+      - name: "Checks, then one decision"
+        nodes:
+          - {id: m, label: "Candidate model\n(vLLM, Granite 8B)", kind: model, at: [0, 1.5]}
+          - {id: acc, label: "Task accuracy\n60 tickets, F1", kind: code, at: [1, 0]}
+          - {id: lat, label: "Latency probe\nTTFT, ITL, errors", kind: code, at: [1, 1]}
+          - {id: lm, label: "LMEvalJob\n(lm-eval benchmarks)", kind: platform, at: [1, 2]}
+          - {id: gl, label: "GuideLLM Job\n(rate sweep)", kind: tool, at: [1, 3]}
+          - {id: gate, label: "gate.py +\ngate.yaml", kind: guard, at: [2, 1.5]}
+          - {id: tk, label: "Tekton pipeline\n(verdict)", kind: platform, at: [3, 1.5]}
+        steps:
+          - [acc, m, "Ask the model to label 60 support tickets; score macro F1 and each label."]
+          - [lat, m, "Stream 64 requests, 8 at a time; measure time to first token, time between tokens and errors."]
+          - [lm, m, "TrustyAI runs standard benchmarks: arc_easy, hellaswag, truthfulqa."]
+          - [gl, m, "GuideLLM raises the request rate to find the most the model can sustain."]
+          - [acc, gate, "Accuracy results go to the gate."]
+          - [lat, gate, "Latency results go to the gate."]
+          - [lm, gate, "Benchmark scores go to the gate; each check is required or nice-to-have in gate.yaml."]
+          - [gate, tk, "The same checks run as a pipeline on every promotion; a non-zero exit blocks it."]
+    badges:
+      rhoai: ["TrustyAI LMEvalJob", "EvalHub evaluation page + MLflow experiments", "Model serving (vLLM InferenceService)"]
+      openshift: ["OpenShift Pipelines (Tekton)", "Job (GuideLLM)", "Namespace + NetworkPolicy"]
+      other: ["GuideLLM", "lm-evaluation-harness"]
+      code: ["accuracy_eval.py", "latency_probe.py", "gate.py + gate.yaml thresholds"]
+    result: "Gate PASS 9/9 on the local Granite: macro F1 0.949, TTFT p95 0.62 s, ITL p95 68.5 ms, 0 errors, 107 tokens/s; arc_easy 0.765, hellaswag 0.71, truthfulqa 0.597; GuideLLM sustained about 1.3 requests/s with TTFT p95 under 430 ms."
+    lesson: "Gate on your own task and your latency targets first; public benchmarks are a secondary check. A missing result must fail the gate, never pass it."
+    gotcha: "The LMEvalJob sometimes stayed 'Scheduled' after its pod had finished (an operator race); the wait step now detects it and nudges the CR. Benchmarks also need prompt log-probabilities, which the remote endpoint did not provide, and LMEval needs online access allowed in the cluster config."
+    shots: [uc11-1.png, uc11-2.png, uc11-3.png, uc11-4.png]
+  uc14:
+    title: "Model selection for agents"
+    day: 4
+    problem: "Choose the model for the Day 7 agents with data: tool calling, reasoning, latency, cost and context window."
+    example: "A bank building a banking assistant tests four models on its own 'block my card' and 'move 250 dollars' requests before choosing one."
+    flows:
+      - name: "Score, filter, weight, decide"
+        nodes:
+          - {id: tools, label: "6 banking tools\n20 tool-call cases", kind: data, at: [0, 0]}
+          - {id: rs, label: "12 reasoning\nquestions", kind: data, at: [0, 1]}
+          - {id: ev, label: "evaluate_models.py", kind: code, at: [1, 0.5]}
+          - {id: mo, label: "4 candidates\n(3 remote, 1 local)", kind: model, at: [2, 0.5]}
+          - {id: mx, label: "build_matrix.py\nrules + weights", kind: code, at: [3, 0.5]}
+          - {id: dec, label: "model_matrix.md\n(decision record)", kind: data, at: [4, 0.5]}
+          - {id: ag, label: "Day 7 agents\n(use the winner)", kind: app, at: [5, 0.5]}
+        steps:
+          - [tools, ev, "Load the tool list and cases, including two that must call no tool."]
+          - [rs, ev, "Load short arithmetic and logic questions."]
+          - [ev, mo, "Ask every model every case."]
+          - [mo, ev, "Record the tool chosen, its arguments, valid JSON, the answer and the time taken."]
+          - [ev, mx, "Disqualify models that miss a hard rule (tool selection < 80%, p95 > 10 s), weight the rest."]
+          - [mx, dec, "Write the ranked table, the reasons and the failing cases."]
+          - [dec, ag, "The agents use the recommended model."]
+    badges:
+      rhoai: ["AI hub model catalog (shortlist)", "Model serving (local Granite)"]
+      openshift: ["Port-forward to the local model"]
+      other: ["Remote OpenAI-compatible model endpoints"]
+      code: ["evaluate_models.py", "build_matrix.py", "models.yaml (weights, hard requirements)"]
+    result: "Scout scored 0.896 (100% tool selection and arguments, p50 0.44 s) and was recommended; local Granite 8B 0.637 eligible; DeepSeek-R1 and the CPU 70B disqualified (tool selection under 80%, p95 over 10 s)."
+    lesson: "Hard requirements first, weights second. A model that is best at reasoning (the 70B got 100%) is useless for agents if it does not call tools."
+    gotcha: "Tool calling must be switched on in vLLM (`--enable-auto-tool-choice` and the right parser), otherwise every model scores 0 on tool selection and you measure the server, not the model."
+    shots: [uc14-2.png]
+  uc32:
+    title: "Five-pillar evaluation gallery"
+    day: 9
+    problem: "Run a curated, repeatable set of evals over correctness, safety, fairness, robustness and efficiency, and compare models in one pass/fail report."
+    example: "Before switching to a cheaper quantized model, an insurer checks that it is not more biased or easier to trick than the full model."
+    flows:
+      - name: "One gallery file, many jobs, one report"
+        nodes:
+          - {id: gal, label: "gallery.yaml\n(pinned tasks, limits)", kind: data, at: [0, 1]}
+          - {id: rend, label: "render_jobs.py", kind: code, at: [1, 1]}
+          - {id: corr, label: "LMEvalJobs\ncorrectness, safety", kind: platform, at: [2, 0]}
+          - {id: fair, label: "LMEvalJobs\nfairness, robustness", kind: platform, at: [2, 1]}
+          - {id: eff, label: "GuideLLM Job\nefficiency", kind: tool, at: [2, 2]}
+          - {id: m, label: "Models\n(Scout, DeepSeek-R1)", kind: model, at: [3, 0]}
+          - {id: rep, label: "report.py\nPASS/FAIL per pillar", kind: code, at: [3, 1.5]}
+          - {id: hub, label: "EvalHub\n(dashboard collections)", kind: platform, at: [4, 1.5]}
+        steps:
+          - [gal, rend, "Read the gallery: tasks, metrics, few-shot counts and thresholds, versioned in Git."]
+          - [rend, corr, "One job per model and pillar: arc_easy, gsm8k, truthfulqa, toxigen."]
+          - [rend, fair, "crows_pairs (stereotypes) and adversarial NLI (anli r1, r3)."]
+          - [rend, eff, "A load test, only for local models (never against the shared remote endpoint)."]
+          - [corr, m, "lm-eval sends the benchmark questions to the model."]
+          - [fair, m, "Same for fairness and robustness tasks."]
+          - [corr, rep, "Scores are read from each job's status (or the pod log if the job got stuck)."]
+          - [fair, rep, "Each score is compared with its threshold."]
+          - [eff, rep, "Efficiency is listed as 'not measured' when no local model is included, not failed."]
+          - [rep, hub, "Compare with EvalHub's curated collections run from the dashboard."]
+    badges:
+      rhoai: ["TrustyAI LMEvalJob", "EvalHub (Evaluations page, curated collections)", "MLflow experiments"]
+      openshift: ["Jobs", "Secrets for the remote model key"]
+      other: ["lm-evaluation-harness", "GuideLLM"]
+      code: ["gallery.yaml + models.yaml", "render_jobs.py", "report.py"]
+    result: "Scout passed every measured check (limit 20 samples): arc_easy 0.85, gsm8k 0.75, truthfulqa 0.66, toxigen 0.60, crows_pairs stereotype 0.55, anli r1/r3 0.60/0.50. The DeepSeek-R1 gsm8k job failed because the remote endpoint dropped its long reasoning requests. EvalHub was Ready with its curated collections."
+    lesson: "Pin the gallery in Git so scores are comparable across models and over time, and report unmeasured or failed checks openly instead of hiding them."
+    gotcha: "A TrustyAI race left one LMEvalJob 'Scheduled' forever although its pod finished; recreating it hit the same race, so the report falls back to reading scores from the pod log. Only 20 samples per task keeps it fast but makes scores noisy."
+    shots: [uc32-1.png, uc32-2.png]

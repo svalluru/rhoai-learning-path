@@ -1,0 +1,283 @@
+# Area 3: Model serving. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a03:
+    num: 3
+    title: "Model serving"
+    tagline: "Turn a model file into a fast, reliable API that many users can call at once."
+    learn:
+      - "How a model goes from storage to a running API: serving runtime, InferenceService, GPU, OpenAI-compatible endpoint."
+      - "Why GPU memory (weights plus KV cache) decides how many users one GPU can serve, and how to size it on purpose."
+      - "How quantization, autoscaling and smart routing trade cost, speed and quality, and how to prove each choice with numbers."
+    concepts:
+      - [Inference server, "The program that loads a model into GPU memory and answers requests over HTTP (vLLM, TensorRT-LLM, SGLang, Triton). Training makes the model; the inference server runs it."]
+      - [Serving runtime, "A template that says which inference server image to start, with which command and port. In KServe it is a ServingRuntime; many models can reuse one runtime."]
+      - [InferenceService, "The Kubernetes object that says \"serve this model with this runtime on this hardware\". The KServe controller turns it into pods, a Service and an endpoint. LLMInferenceService is the newer variant for large, distributed LLMs (llm-d)."]
+      - [vLLM, "The most used open-source LLM inference server. Known for PagedAttention (KV cache in small blocks) and continuous batching. Speaks the OpenAI API."]
+      - [Model storage, "Where the weights live before serving: an OCI image (modelcar, pulled like any container image), an S3 bucket, or a volume (PVC). Big models make pull time a real part of start-up."]
+      - [Prefill and decode, "Prefill reads the whole prompt at once (compute-heavy, sets time to first token). Decode writes one token at a time (memory-speed-heavy, sets the streaming speed)."]
+      - [KV cache, "GPU memory that holds the attention state of every running conversation. Whatever is left after the weights becomes KV cache, and it usually limits how many users fit at once."]
+      - [Continuous batching, "The server adds new requests to the running batch at every step and removes finished ones, so the GPU never waits for the slowest request."]
+      - [TTFT / ITL / throughput, "Time to first token (feels responsive?), inter-token latency (does streaming flow?) and tokens per second across all users (cost). Improving one often hurts another."]
+      - [Quantization, "Storing weights (and sometimes activations) in fewer bits: 16-bit to 8-bit (W8A8, FP8) or 4-bit (GPTQ, AWQ). Halves memory or better; quality must be checked."]
+      - [Tensor parallelism, "Splitting one model across several GPUs that work on every token together. Needed when the model does not fit on one GPU; costs fast links between GPUs."]
+      - [Autoscaling, "Adding or removing model replicas with demand. For LLMs scale on queue length or KV cache use, not CPU; new replicas take minutes to load weights."]
+      - [Cache-aware routing, "Sending a request to the replica that already holds its prompt prefix in KV cache, or has the most free cache, instead of round-robin (llm-d, Gateway API Inference Extension)."]
+      - [OpenAI-compatible API, "The de facto standard request format (/v1/chat/completions, /v1/models). If your server speaks it, any SDK or app can switch models by changing a URL."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: admin, label: "Platform team", kind: person, at: [1, 0]}
+        - {id: ks, label: "KServe controller\n(InferenceService)", kind: platform, at: [2, 0]}
+        - {id: store, label: "Model storage\n(OCI / S3 / PVC)", kind: data, at: [3, 0]}
+        - {id: client, label: "Client app", kind: app, at: [0, 1]}
+        - {id: gw, label: "Gateway\n(auth, limits)", kind: guard, at: [1, 1]}
+        - {id: pod, label: "vLLM pod\n(OpenAI API)", kind: model, at: [2, 1]}
+        - {id: gpu, label: "GPU memory\nweights + KV cache", kind: platform, at: [3, 1]}
+        - {id: scale, label: "Autoscaler\n(KEDA / HPA)", kind: platform, at: [2, 2]}
+        - {id: prom, label: "Metrics\n(Prometheus)", kind: data, at: [3, 2]}
+      steps:
+        - [admin, ks, "Declare the model: storage URI, runtime, GPU count, server settings (UC4)."]
+        - [ks, pod, "The controller creates the pods and Service with the vLLM runtime."]
+        - [pod, store, "The pod pulls the weights (a 16 GB image took ~25 min the first time)."]
+        - [pod, gpu, "Weights go into GPU memory; the rest becomes KV cache. Quantized weights leave more room (UC6)."]
+        - [client, gw, "The app sends an OpenAI-style request."]
+        - [gw, pod, "The gateway checks the key and limits, then forwards (area 4)."]
+        - [pod, gw, "Tokens stream back with a usage count."]
+        - [pod, prom, "The server exports queue length, KV cache use, TTFT and tokens/s."]
+        - [prom, scale, "The autoscaler watches those numbers."]
+        - [scale, pod, "More replicas under load, fewer (or zero) when quiet."]
+    landscape:
+      - category: "Inference engine"
+        rhoai: "vLLM (Red Hat AI Inference Server), ServingRuntime templates for NVIDIA, AMD and others"
+        oss: "vLLM, SGLang, TensorRT-LLM, NVIDIA Triton Inference Server, llama.cpp, Ollama"
+        cloud: "NVIDIA NIM, Amazon SageMaker AI (LMI containers), Azure AI Foundry managed compute, Vertex AI Model Garden"
+        pick: "vLLM as the default open engine; TensorRT-LLM or NIM when squeezing the most out of NVIDIA hardware; llama.cpp/Ollama for laptops and edge."
+      - category: "Kubernetes serving layer"
+        rhoai: "KServe InferenceService (RawDeployment) and LLMInferenceService"
+        oss: "KServe, Ray Serve, Seldon Core, BentoML, NVIDIA Dynamo"
+        cloud: "SageMaker AI endpoints, Vertex AI endpoints, Azure ML online endpoints, Databricks Model Serving, Snowflake Cortex AI"
+        pick: "KServe when you run your own clusters and want one API for many runtimes; managed endpoints when GPUs and ops are someone else's problem."
+      - category: "Distributed inference and smart routing"
+        rhoai: "Distributed Inference with llm-d (LLMInferenceService, inference gateway)"
+        oss: "llm-d, Gateway API Inference Extension, NVIDIA Dynamo, AIBrix, vLLM production stack"
+        cloud: "GKE Inference Gateway, NVIDIA Dynamo on managed Kubernetes"
+        pick: "When you run many replicas of a big model and want prefix-cache hits and prefill/decode split; overkill for one or two replicas."
+      - category: "Model storage"
+        rhoai: "OCI modelcars, S3 connections, PVCs; Model Registry and catalog"
+        oss: "OCI registries (Quay, Harbor), MinIO, Hugging Face Hub, KServe storage initializer"
+        cloud: "Amazon S3, Google Cloud Storage, Azure Blob Storage, Hugging Face Enterprise Hub"
+        pick: "OCI images for versioned, cached, signed models; S3 for very large or often-changing weights."
+      - category: "Quantization and compression"
+        rhoai: "LLM Compressor (workbench image and Job); Red Hat validated quantized models"
+        oss: "LLM Compressor, GPTQModel, bitsandbytes, llama.cpp GGUF"
+        cloud: "NVIDIA TensorRT Model Optimizer, NIM optimized profiles"
+        pick: "FP8 or W8A8 on modern GPUs for nearly free quality; 4-bit when memory is the hard limit and a quality drop is acceptable."
+      - category: "Autoscaling"
+        rhoai: "KEDA (Custom Metrics Autoscaler) on vLLM metrics, scale-to-zero with flow control"
+        oss: "KEDA, Kubernetes HPA, Knative Serving"
+        cloud: "SageMaker AI auto scaling, Vertex AI endpoint autoscaling, Azure ML autoscale"
+        pick: "Scale on queue depth or KV cache use; keep warm replicas for interactive traffic, scale to zero only for batch or dev."
+      - category: "Benchmarking"
+        rhoai: "GuideLLM"
+        oss: "GuideLLM, vLLM benchmark scripts, NVIDIA GenAI-Perf, LLMPerf"
+        cloud: "SageMaker AI inference recommender"
+        pick: "Load-test with your real prompt and output lengths, at several request rates, before choosing GPUs."
+    same_names: "A model deployment is an InferenceService in KServe, an endpoint in SageMaker AI, Vertex AI and Azure ML, a serving endpoint in Databricks and a deployment in Ray Serve. The runtime template is a ServingRuntime in KServe, a container (LMI, NIM) in the clouds. Tokens per second is also called throughput or output TPS; time to first token is TTFT everywhere."
+    read:
+      - [Deploy, "Deploy and serve models", "How OpenShift AI supports model serving"]
+      - [Deploy, "Deploy and serve models", "Store and cache models"]
+      - [Deploy, "Deploy and serve models", "Deploy models"]
+      - [Deploy, "Deploy and serve models", "Make inference requests to deployed models"]
+      - [Optimize, "Optimize and tune deployed models", "GPU requirements for LLM-powered applications"]
+      - [Optimize, "Optimize inference performance", "Tune vLLM inference performance"]
+      - [Optimize, "Scale model serving for demand", "Scaling approaches for LLM inference"]
+      - [Optimize, "Scale model serving for demand", "Configuring KEDA autoscaling"]
+      - [Observe, "Monitor model serving health", "Model serving monitoring tools"]
+    upstream:
+      - ["KServe", "https://kserve.github.io/website/"]
+      - ["vLLM", "https://docs.vllm.ai/"]
+      - ["LLM Compressor", "https://github.com/vllm-project/llm-compressor"]
+      - ["llm-d", "https://llm-d.ai/"]
+      - ["KEDA", "https://keda.sh/"]
+      - ["GuideLLM", "https://github.com/vllm-project/guidellm"]
+    selfcheck_sources:
+      - ["systemdesign.academy: 50 LLM inference interview questions", "https://www.systemdesign.academy/llm-inference-interview-questions"]
+      - ["systemdesign.academy: Design an LLM inference system", "https://www.systemdesign.academy/interview/design-llm-inference"]
+      - ["Cloud Soft Solutions: LLM inference interview questions 2026", "https://cloudsoftsol.com/blog/llm-inference-serving-interview-questions/"]
+    selfcheck:
+      - level: Senior
+        q: "Design a shared LLM serving platform on Kubernetes for many internal teams. What are the key decisions?"
+        a: |
+          Start by asking about the workload: chat or batch, peak requests per second, prompt and output lengths, latency targets (TTFT, ITL), model sizes, GPU types, how strict tenant isolation must be.
+          - **Serving layer**: one declarative API (KServe InferenceService) over a few approved runtimes (vLLM first). Pinned model versions from a registry, stored as OCI images or in S3.
+          - **Front door**: a gateway for auth, per-team token limits and model aliases (area 4). Teams never call pods directly.
+          - **Capacity**: separate pools for interactive and batch traffic so a 30k-token batch job cannot stall chat users. Priorities or queues for the rest.
+          - **Scaling**: scale on queue depth and KV cache use; keep warm replicas because cold starts take minutes.
+          - **Routing**: cache-aware routing (llm-d) once you have many replicas of the same model.
+          - **Operations**: dashboards for TTFT, ITL, queue time, KV cache use and errors per model; cost per million tokens per team; canary rollouts with fast rollback.
+      - level: Senior
+        q: "How many GPUs do you need to serve a 70B model for a given peak traffic? Walk through the plan."
+        a: |
+          1. **Weights**: about 2 bytes per parameter at 16-bit → ~140 GB. That needs at least 2x 80 GB GPUs, or FP8 weights (~70 GB) on fewer.
+          2. **KV cache**: what is left after the weights, minus overhead. Per token it is roughly 2 × layers × KV heads × head size × bytes. Divide by your typical context length to get how many conversations fit at once. Then read the real figure from the server log (vLLM prints the KV cache size at start-up), because the formula can be wrong for some models.
+          3. **Load test** one replica with real prompt and output lengths at rising request rates (GuideLLM). Find the knee: the highest rate that still meets the p95 TTFT and ITL targets (goodput, not raw throughput).
+          4. **Replicas** = peak rate ÷ knee rate, rounded up, plus one spare for failures and rollouts.
+          In UC4, one 24 GB L4 holding an 8B model in 16-bit kept only ~4 GB for KV cache: about 3 full 8k-token conversations at once.
+      - level: Senior
+        q: "Why does the KV cache, not the weights, usually limit concurrency? What can you change about it?"
+        a: |
+          Weights are a fixed cost. The KV cache grows with every token of every running conversation. When it is full, new requests wait or running ones get preempted (their cache is thrown away and recomputed later).
+          Levers:
+          - **Context length** (`--max-model-len`): do not allow 128k if your prompts are 4k.
+          - **GPU memory share** (`--gpu-memory-utilization`): more for cache, less safety margin.
+          - **Smaller weights** (quantization): UC6 is designed to show about twice the KV cache on the same GPU.
+          - **KV cache in FP8**: half the cache memory, small quality risk.
+          - **Prefix caching**: shared system prompts are stored once.
+          - **Offloading** colder cache to CPU memory or disk (llm-d KV cache tiering) for long chats.
+          - More GPUs with tensor parallelism, or more replicas.
+      - level: Senior
+        q: "What metric should you autoscale an LLM server on, and how do you handle cold starts?"
+        a: |
+          **Not CPU, and not GPU utilisation**: the GPU looks busy at low load because of how batching works, and CPU says nothing. Scale on **requests waiting plus running**, KV cache use, or queue time, fed from vLLM metrics into KEDA or an HPA.
+          A new replica must pull and load tens of GB of weights: minutes (UC4's first start took ~25 min with a 16 GB image pull). So:
+          - Keep a minimum of warm replicas for interactive traffic.
+          - Cache model images on nodes (or pre-pull), use fast local storage, keep nodes with GPUs ready.
+          - Scale ahead of known peaks (schedules) and absorb short spikes with a bounded queue and honest 429s.
+          - Scale to zero only for batch, dev or rarely used models. Example: a bank assistant that scales to zero overnight makes the first users every morning wait minutes.
+      - level: Senior
+        q: "Why does round-robin load balancing work badly for LLM servers, and what replaces it?"
+        a: |
+          Requests are very different in size (50 vs 50,000 tokens), and each replica holds different cached prefixes. Round-robin ignores both: it overloads a replica that is already full and throws away cache hits.
+          **Replacement**: an endpoint picker that looks at each replica's queue, free KV cache and cached prefixes, and sends follow-up turns of a chat to the replica that already holds the conversation (llm-d, Gateway API Inference Extension).
+          **Trade-offs**: the router now has state; replicas are no longer interchangeable, which makes draining and failover harder. Too much stickiness creates hot spots: the cache hit rate goes up but p99 latency gets worse because one replica is overloaded. Balance cache affinity against load.
+      - level: Senior
+        q: "Compare weight-only quantization with W8A8 / FP8. How do you prove a quantized model is good enough?"
+        a: |
+          - **Weight-only (e.g. 4-bit GPTQ/AWQ)**: smallest memory, speeds up decode (less to read per token). Weights are turned back into 16-bit for the math, so under heavy load it can be *slower* than expected.
+          - **W8A8 INT8 / FP8**: weights *and* activations in 8 bits, so the math itself is faster too; helps prefill and throughput at high load. Needs GPU support (INT8: compute capability 7.5+; FP8: Hopper/Ada and newer). UC6 uses SmoothQuant + GPTQ to build W8A8.
+          **Proving it**:
+          1. Same prompts to both versions (UC6's `bench_compare.py`): task accuracy on your own eval set, not only public benchmarks.
+          2. Read long answers side by side; check tool calling and JSON output, which break first.
+          3. Load test both at your real concurrency: TTFT, ITL, tokens/s, GPUs needed.
+          4. Decide with numbers: "same quality within 1-2 points, half the GPUs" is a business case.
+      - level: Senior
+        q: "A model barely fits on one GPU. Do you use tensor parallelism across 2 GPUs or run 2 separate replicas?"
+        a: |
+          - **2 replicas** (one GPU each): best total throughput and simple failover, but each replica has almost no KV cache left, so few long conversations fit and preemption is frequent.
+          - **TP=2**: weights split across 2 GPUs, so each has much more room for KV cache; lower latency per request. But it needs a fast link between GPUs (NVLink); over plain PCIe the communication cost eats much of the gain. One GPU failure takes down the whole replica.
+          - Also consider quantizing so the model fits comfortably on one GPU (UC6), then running replicas.
+          Measure both with a load test at your real context length; the right answer depends on how much KV cache you need.
+      - level: Senior
+        q: "How do you roll out a new model version, or a new vLLM version, without breaking production?"
+        a: |
+          1. **Pin everything**: model image digest, runtime image digest, server arguments. Never use "latest".
+          2. **Offline gate**: run your eval set and a load test on the new version; block if quality or latency gets worse (the Day 4 pre-deploy gate idea).
+          3. **Shadow** real traffic, then **canary** a small share through the gateway; watch TTFT, ITL, error rate, output length and user feedback.
+          4. **Rollback is a routing change**: keep the previous version warm on some replicas, because reloading weights takes minutes.
+          5. Use model aliases at the gateway so callers move on purpose ("granite-latest" vs a pinned version).
+          Watch out: a runtime upgrade can change the chat template, tool-call parsing or defaults even with the same model.
+      - level: Senior
+        q: "p95 time to first token jumps every weekday morning while the median stays flat. How do you investigate?"
+        a: |
+          A flat median with a bad tail means some requests wait, not that the model got slower.
+          - **Queue time vs prefill time**: if queue time grows, you are out of capacity (KV cache full, max sequences reached) at the morning peak.
+          - **Long prompts**: a few very long prompts (reports, big documents) at the same time block others in prefill. Fix with chunked prefill, a separate pool for long requests, or limits on prompt size.
+          - **Preemption**: check the preemption counter; a full KV cache means running requests are thrown out and recomputed.
+          - **Scaling lag**: the autoscaler reacts but new replicas need minutes. Scale on a schedule before the peak.
+          - **Routing**: one hot replica while others are idle (sticky or round-robin routing).
+          Watch on every model server: queue time, TTFT and ITL percentiles, KV cache use, preemptions, running/waiting requests, tokens/s, errors.
+      - level: Senior
+        q: "When is self-hosting a model cheaper than paying a provider per token?"
+        a: |
+          Work out **cost per million tokens** for self-hosting: GPU cost per hour ÷ (tokens per second at your latency target × 3600) × 1,000,000. Then compare with the provider price for a model of similar quality.
+          - **Utilisation decides it**: a GPU you pay for 24 hours but use 2 hours a day costs 12x per token. Self-hosting wins with steady, high volume; APIs win for spiky or small usage.
+          - Add the hidden costs: engineers, on-call, upgrades, spare capacity, evaluations.
+          - Non-cost reasons often decide anyway: data must not leave the company, fine-tuned or custom models, fixed latency, no provider rate limits.
+          - Quantization and good batching move the break-even point a lot, so measure your own numbers.
+    ucs: [uc04, uc06]
+
+ucs:
+  uc04:
+    title: "Serve an LLM with vLLM on KServe"
+    day: 2
+    problem: "Run an 8B chat model on your own GPU and get an OpenAI-compatible API inside the cluster."
+    example: "A bank wants its own chat model on its own GPUs, so customer data never goes to an outside AI provider."
+    flows:
+      - name: "Deploying the model"
+        nodes:
+          - {id: eng, label: "Platform\nengineer", kind: person, at: [0, 0.5]}
+          - {id: sr, label: "ServingRuntime\nvllm-cuda", kind: platform, at: [1, 0]}
+          - {id: isvc, label: "InferenceService\n(1 GPU, 8k context)", kind: platform, at: [1, 1]}
+          - {id: ks, label: "KServe controller", kind: platform, at: [2, 0.5]}
+          - {id: oci, label: "Modelcar image\n(OCI, 16 GB)", kind: data, at: [3, 0]}
+          - {id: pod, label: "vLLM predictor pod\n(1x L4 GPU)", kind: model, at: [3, 1]}
+          - {id: dash, label: "RHOAI dashboard\n(Deployments tab)", kind: app, at: [4, 1]}
+        steps:
+          - [eng, sr, "Register the vLLM runtime: image, start command, port 8080."]
+          - [eng, isvc, "Create the InferenceService: model image, runtime, 1 GPU, max context 8192, use 92% of GPU memory, tool calling on."]
+          - [sr, ks, "The controller reads the runtime..."]
+          - [isvc, ks, "...and the InferenceService."]
+          - [ks, pod, "It creates a Deployment and a headless Service for the predictor."]
+          - [pod, oci, "The model image is pulled and the weights are mounted at /mnt/models."]
+          - [pod, dash, "Status Ready, runtime vLLM v0.24.0, internal endpoint shown."]
+      - name: "Calling it inside the cluster (no gateway yet)"
+        nodes:
+          - {id: dev, label: "Developer\n(port-forward)", kind: person, at: [0, 0]}
+          - {id: api, label: "vLLM\nOpenAI API :8080", kind: model, at: [1, 0]}
+          - {id: gpu, label: "L4 GPU, 24 GB\n16 GB weights, ~4 GB KV", kind: platform, at: [2, 0]}
+          - {id: prom, label: "Prometheus\nvllm:* metrics", kind: data, at: [1, 1]}
+        steps:
+          - [dev, api, "GET /v1/models and POST /v1/chat/completions. No key is needed: that is the gap area 4 closes."]
+          - [api, gpu, "Prefill the prompt, then decode token by token; the KV cache holds each running chat."]
+          - [api, dev, "OpenAI-style JSON reply with token usage."]
+          - [api, prom, "Request and token counters are scraped every 30 s."]
+    badges:
+      rhoai: ["KServe InferenceService", "ServingRuntime (vLLM NVIDIA GPU template)", "Dashboard Deployments view"]
+      openshift: ["GPU node (NVIDIA GPU Operator)", "Deployment + headless Service", "User workload monitoring"]
+      other: ["vLLM", "Granite 3.1 8B Instruct modelcar"]
+      code: ["run.sh (render manifests, check GPU capacity)", "Port-forward and curl checks"]
+    result: "Ready after about 25 minutes (mostly the 16 GB image pull). The dashboard showed the vLLM runtime v0.24.0 and status Ready; vLLM answered on the internal endpoint with no auth; vllm:request_success_total rose by 1 per chat call."
+    lesson: "On one 24 GB GPU, an 8B model in 16-bit leaves only ~4 GB of KV cache: about 3 full 8k-token chats at once. Memory, not compute, limits concurrency, so set context length and GPU memory share on purpose."
+    gotcha: "The predictor Service is headless (port 80 maps to 8080), so port-forwarding to the Service on 80 fails; use the Deployment on 8080. Without the template annotations the dashboard shows \"Unknown Serving Runtime\"."
+    shots: [uc4-1.png, uc4-6.png]
+  uc06:
+    title: "W8A8 quantization: same GPU, more room"
+    day: 2
+    status: "Not run on the cluster"
+    problem: "Make an 8-bit version of the UC4 model, serve it next to the 16-bit one, and compare speed, memory and quality with real numbers."
+    example: "A retailer needs to double chat capacity before the holidays without buying more GPUs, if quality stays the same."
+    flows:
+      - name: "Making the quantized model"
+        nodes:
+          - {id: base, label: "Granite 8B\n(16-bit)", kind: model, at: [0, 0]}
+          - {id: cal, label: "Calibration set\n(256 chat samples)", kind: data, at: [0, 1]}
+          - {id: job, label: "LLM Compressor Job\n(1 L4 GPU)", kind: tool, at: [1, 0.5]}
+          - {id: algo, label: "SmoothQuant, then\nGPTQ to INT8", kind: code, at: [2, 0.5]}
+          - {id: pvc, label: "PVC\nW8A8 checkpoint", kind: data, at: [3, 0.5]}
+        steps:
+          - [base, job, "Load the full-precision model."]
+          - [cal, job, "Run sample chats through it to measure the value ranges in each layer."]
+          - [job, algo, "SmoothQuant (strength 0.8) moves outliers from activations into weights; GPTQ rounds every Linear layer to 8-bit, except the output head."]
+          - [algo, pvc, "Save in compressed-tensors format (about half the size). 20-60 minutes."]
+      - name: "Serving both and comparing"
+        nodes:
+          - {id: w, label: "W8A8 weights\n(PVC or prebuilt image)", kind: data, at: [0, 0]}
+          - {id: q, label: "InferenceService\nW8A8 (1 L4)", kind: model, at: [1, 0]}
+          - {id: f, label: "InferenceService\n16-bit (UC4, 1 L4)", kind: model, at: [1, 1]}
+          - {id: b, label: "bench_compare.py\n+ GuideLLM", kind: code, at: [2, 0.5]}
+          - {id: r, label: "Report\nTTFT, ITL, tok/s, accuracy", kind: data, at: [3, 0.5]}
+        steps:
+          - [w, q, "vLLM detects the format and uses INT8 kernels (needs GPU compute capability 7.5+)."]
+          - [b, q, "Send the same prompts to the 8-bit model..."]
+          - [b, f, "...and to the 16-bit model; GuideLLM adds a sweep of request rates."]
+          - [b, r, "Side-by-side report: speed, memory, KV cache size, accuracy and sample answers."]
+    badges:
+      rhoai: ["LLM Compressor runtime image", "KServe InferenceService (pvc:// storage)"]
+      openshift: ["GPU Job", "PVC (60 Gi)", "ConfigMap with the scripts"]
+      other: ["LLM Compressor", "vLLM", "GuideLLM", "Red Hat prebuilt W8A8 modelcar (PREBUILT=1)"]
+      code: ["quantize_w8a8.py", "bench_compare.py", "quality_prompts.jsonl"]
+    result: "Designed to show: weights drop from ~16 GB to ~8.5 GB, vLLM gives the 8-bit model about twice the KV cache on the same 24 GB GPU, throughput under load goes up (often 1.3-1.8x on A100/H100), and accuracy stays within 1-2 points."
+    lesson: "Quantization is a capacity decision: the same GPU serves more users at once, or a bigger model fits. Prove quality on your own prompts and read long answers side by side, not just a score."
+    gotcha: "GPU budget: the quantize Job needs a free GPU first, then the W8A8 model keeps it; delete the W8A8 InferenceService before Day 3. Calibration is cut to 256 samples so it fits one L4."
+    shots: []

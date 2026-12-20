@@ -1,0 +1,310 @@
+# Area 10: Training and customisation. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a10:
+    num: 10
+    title: "Training and customisation"
+    tagline: "Teach a model your style, formats and rules by training it a little, then queue, check and ship the result safely."
+    learn:
+      - "When to fine-tune at all, and when prompting or RAG is the cheaper and better answer."
+      - "How LoRA and QLoRA make training small enough for one GPU, and how big jobs are spread over many GPUs (Ray, Kubeflow Trainer, FSDP)."
+      - "How the platform side works: GPU queues and quotas (Kueue), checkpoints, evaluation against the base model, and handing the result to a registry and server."
+    concepts:
+      - [Prompting vs RAG vs fine-tuning, "Three ways to change what a model does. Prompting: tell it in the request. RAG: give it the right documents at request time. Fine-tuning: change the model's weights with examples. Try them in that order; facts that change belong in RAG."]
+      - [Fine-tuning, "Training an existing model a bit more on your own examples (question and ideal answer), so it learns a format, tone, label rules or narrow task."]
+      - [Full fine-tuning, "Updating every weight. Most powerful, but needs a lot of GPU memory and can make the model forget general skills (catastrophic forgetting)."]
+      - [LoRA, "Low-rank adaptation: freeze the model and train two small extra matrices per layer. Often well under 1% of the weights, so it fits on one GPU. The result is a small file called an adapter."]
+      - [QLoRA, "LoRA on top of a base model squeezed to 4-bit numbers. Fits much bigger models on one GPU; a bit slower and slightly less accurate than plain LoRA."]
+      - [Adapter serving, "One server (vLLM) loads the base model once and many LoRA adapters next to it. Each request names the adapter it wants, so many tuned variants share one GPU."]
+      - [Loss masking, "Only the answer tokens count when the model is graded during training, not the question. The model learns to answer, not to repeat prompts."]
+      - [Synthetic data, "Training examples made by a program or a bigger 'teacher' model, then filtered. Cheap and fast, but must be checked for errors, copies and leaks into the test set."]
+      - [Distributed training, "Spreading one training job over many GPUs. Data parallel: each GPU holds a full copy and sees different data. Sharded (FSDP / ZeRO): the model itself is split across GPUs so bigger models fit."]
+      - [Ray / KubeRay, "Ray is a Python framework for distributed work; KubeRay runs a Ray cluster on Kubernetes. A RayJob creates a cluster for one job and deletes it when done."]
+      - [Kubeflow Trainer, "Kubernetes training jobs (TrainJob) that point at a platform-owned template (ClusterTrainingRuntime) with the image and torchrun launcher. Scale by raising the node count."]
+      - [Checkpoint, "A saved copy of the training state (weights, optimizer, step). Lets a failed or preempted job resume instead of starting over."]
+      - [Kueue (GPU queue), "A Kubernetes job queue. Jobs wait until their team's GPU quota is free, then all their pods start together. Teams can borrow idle quota and get preempted when the owner needs it back."]
+      - [Model registry, "The catalogue of model versions with where the files are, how they were trained and how they scored. The hand-off point from training to serving."]
+    big_picture:
+      name: "From examples to a served, tuned model"
+      nodes:
+        - {id: data, label: "Your examples +\nsynthetic data", kind: data, at: [0, 0]}
+        - {id: base, label: "Base model\n(catalog / HF)", kind: model, at: [0, 1.2]}
+        - {id: q, label: "GPU queue\n(Kueue quotas)", kind: platform, at: [1, 0.6]}
+        - {id: tr, label: "Training job\n(RayJob / TrainJob)", kind: platform, at: [2, 0.6]}
+        - {id: ck, label: "Checkpoints +\nadapter (S3 / PVC)", kind: data, at: [3, 0]}
+        - {id: ev, label: "Evaluate vs base\n(held-out set)", kind: code, at: [3, 1.2]}
+        - {id: reg, label: "Model registry\n(version + lineage)", kind: data, at: [4, 0.6]}
+        - {id: srv, label: "vLLM: base +\nLoRA adapters", kind: model, at: [5, 0.6]}
+      steps:
+        - [data, q, "Prepare a clean train set and a separate test set, then submit the job (UC33, UC34)."]
+        - [base, q, "The job names the base model it starts from."]
+        - [q, tr, "Kueue admits the job when the team's GPU quota is free; all pods start together."]
+        - [tr, ck, "Ray (UC33) or torchrun (UC35) trains, saving checkpoints and finally the adapter."]
+        - [ck, ev, "Score the tuned model against the base on questions it never saw."]
+        - [ev, reg, "Only a better model is registered, with data, settings and scores."]
+        - [reg, srv, "The server loads the adapter next to the base; apps ask for it by name."]
+    landscape:
+      - category: "Distributed training orchestration"
+        rhoai: "KubeRay (`RayJob`, UC33), Kubeflow Trainer v2 (`TrainJob`, UC35), Training Operator (PyTorchJob)"
+        oss: "Ray, Kubeflow Trainer, PyTorch torchrun, DeepSpeed, Volcano"
+        cloud: "Amazon SageMaker HyperPod and training jobs, Azure Machine Learning, Vertex AI custom training, Anyscale, Databricks Mosaic AI"
+        pick: "Kubernetes-native jobs when you already run a GPU cluster; managed training when you want someone else to own nodes and failures."
+      - category: "Fine-tuning libraries"
+        rhoai: "Training Hub runtimes; labs use Hugging Face Transformers + PEFT inside Ray Train"
+        oss: "Hugging Face PEFT and TRL, Axolotl, Unsloth, LLaMA-Factory, NVIDIA NeMo"
+        cloud: "Bedrock model customization, Azure AI Foundry fine-tuning, Vertex AI tuning, OpenAI fine-tuning API, Together AI, Fireworks AI"
+        pick: "Open libraries for control over data and weights; hosted fine-tuning APIs when the model is closed or the team is small."
+      - category: "Synthetic data generation"
+        rhoai: "SDG Hub data generation pipelines (Train and customize guide); labs use scripted generators"
+        oss: "SDG Hub, InstructLab SDG, Distilabel, NVIDIA NeMo Curator"
+        cloud: "NVIDIA NeMo Data Designer, Amazon Bedrock model distillation, Vertex AI and Azure AI Foundry distillation"
+        pick: "When real labelled data is scarce or sensitive; always filter, dedupe and keep it out of the test set."
+      - category: "GPU queueing and quotas"
+        rhoai: "Kueue (ClusterQueue, LocalQueue, cohorts), hardware profiles"
+        oss: "Kueue, Volcano, NVIDIA KAI Scheduler, Slurm"
+        cloud: "NVIDIA Run:ai, SageMaker HyperPod task governance, GKE Dynamic Workload Scheduler"
+        pick: "Any shared GPU pool needs quotas, fair borrowing and all-or-nothing start for multi-pod jobs."
+      - category: "Experiment tracking and model registry"
+        rhoai: "MLflow (experiments), Model Registry and model catalog"
+        oss: "MLflow, Kubeflow Model Registry, DVC"
+        cloud: "Weights & Biases, SageMaker Model Registry, Azure ML registries, Vertex AI Model Registry, Databricks Unity Catalog"
+        pick: "One place that links every model version to its data, code, settings and scores; serving deploys only from there."
+      - category: "Serving tuned models"
+        rhoai: "vLLM multi-LoRA (`--enable-lora`, UC33/UC34) on KServe"
+        oss: "vLLM, SGLang, LoRAX"
+        cloud: "Amazon Bedrock Custom Model Import, Fireworks AI and Together AI LoRA serving, Vertex AI tuned endpoints"
+        pick: "Keep adapters separate when one base serves many tasks; merge into the base when one tuned model gets all traffic."
+    same_names: "A training run is a RayJob or TrainJob in RHOAI, a training job in SageMaker, a fine-tuning job in Azure AI Foundry and OpenAI, a tuning job in Vertex AI and a model customization job in Bedrock. A LoRA adapter is a 'custom model' in Bedrock and a 'tuned model' in Vertex AI. A Kueue ClusterQueue is roughly a Slurm partition with a quota, or a project quota in Run:ai."
+    read:
+      - [Develop, "Train and customize models at scale", "Generate synthetic data"]
+      - [Develop, "Train and customize models at scale", "End-to-end model customization workflow"]
+      - [Develop, "Distribute workloads", "Types of distributed workloads"]
+      - [Develop, "Distribute workloads", "Run Ray-based distributed workloads"]
+      - [Develop, "Distribute workloads", "Run Kubeflow Trainer v2-based distributed training workloads"]
+      - [Develop, "Distribute workloads", "Configure model checkpointing for distributed training with Kubeflow Trainer V2"]
+      - [Develop, "Distribute workloads", "Best practices for S3 checkpointing"]
+      - [Administer, "Manage platform operations", "Manage distributed workloads"]
+      - [Reference, "Find configuration and API details", "Kueue resource configuration examples"]
+      - [Develop, "Register, version, govern, and discover models", "Register models"]
+    upstream:
+      - ["Hugging Face PEFT (LoRA)", "https://huggingface.co/docs/peft"]
+      - ["Ray Train", "https://docs.ray.io/en/latest/train/train.html"]
+      - ["KubeRay", "https://docs.ray.io/en/latest/cluster/kubernetes/index.html"]
+      - ["Kubeflow Trainer", "https://www.kubeflow.org/docs/components/trainer/"]
+      - ["PyTorch FSDP", "https://docs.pytorch.org/docs/stable/fsdp.html"]
+      - ["Kueue", "https://kueue.sigs.k8s.io/"]
+    selfcheck_sources:
+      - ["Cloud Soft Solutions: 55 fine-tuning LLM interview questions", "https://cloudsoftsol.com/blog/fine-tuning-llm-interview-questions/"]
+      - ["Clozo: How will you fine-tune LLMs? (staff-level answer)", "https://interview.clozo.ai/blog/how-will-you-finetune-llms.html"]
+      - ["techinterview.org: distributed training interview questions", "https://www.techinterview.org/post/3233477286/distributed-training-interview-questions/"]
+      - ["Roasted.cv: senior MLOps engineer interview questions", "https://roasted.cv/interview/mlops-engineer/senior"]
+    selfcheck:
+      - level: Senior
+        q: "A business team says \"let's fine-tune a model on all our policy documents\". How do you decide between prompting, RAG and fine-tuning?"
+        a: |
+          Go up the ladder only when the cheaper step fails, and measure each step on the same test set.
+          1. **Prompting** (instructions, a few examples, structured output) solves more than people expect and costs nothing to change.
+          2. **RAG** for **knowledge**, especially knowledge that changes or needs citations and access control. Policies are exactly this.
+          3. **Fine-tuning** for **behaviour**: a fixed output format, tone, label rules, a narrow task done by a much smaller and cheaper model (UC34), or long instructions you want to stop paying for on every call.
+          4. **Distillation**: train a small model on a big model's answers when cost or latency at volume is the problem.
+          Fine-tuning is a poor database: UC33 is designed to show the adapter learns facts it saw (key-fact recall about 0.1 to 0.8) but gains nothing on facts held out of training. So for "all our policies" the answer is RAG, maybe plus a small adapter for format and tone.
+      - level: Senior
+        q: "Walk through LoRA vs QLoRA vs full fine-tuning for a 7B model. How do you size the GPU memory and pick the settings?"
+        a: |
+          **Memory rule of thumb** for full fine-tuning with Adam in mixed precision: about 16 bytes per parameter (weights 2, gradients 2, fp32 master copy 4, two optimizer moments 4 + 4), before activations. 7B is about 112 GB: more than one 80 GB GPU.
+          - **LoRA**: base frozen in bf16 (about 14 GB for 7B), only the small adapter has gradients and optimizer state. Fits on one 24-48 GB GPU with gradient checkpointing. UC33 fits a 2B model with r=16 on one 24 GB L4.
+          - **QLoRA**: base in 4-bit (about 4 GB for 7B), adapters still trained in 16-bit. Use when memory is the hard limit; expect slower steps and slightly lower quality. Do not merge into the 4-bit weights; merge into a higher-precision copy.
+          - **Full fine-tuning**: only when the gap is large (new language, new domain vocabulary) and you have the GPUs plus a plan against forgetting.
+          **Settings**: rank 8-32, alpha about 1-2 x rank, learning rate around 1e-4 to 2e-4 for LoRA (about 10x lower for full). Targeting all linear layers often beats raising the rank on attention only (UC33 targets q/k/v/o). Tune rank and data quality like any other dial, against an eval set.
+      - level: Senior
+        q: "Design a self-service fine-tuning platform on Kubernetes for 20 data-science teams."
+        a: |
+          - **Templates, not YAML from scratch**: platform-owned runtimes (ClusterTrainingRuntime in UC35, or a RayJob template in UC33) fix the image, launcher, network and security; teams supply data, base model and a few settings.
+          - **Queues and quotas**: one Kueue LocalQueue per team on top of ClusterQueues with GPU quotas; borrowing of idle quota; all-or-nothing start for multi-pod jobs.
+          - **Data**: versioned datasets in object storage, a check for personal data and licences, a fixed test split that training can never read.
+          - **Runs**: every run logs code version, data version, base model, settings and metrics to an experiment tracker (MLflow); checkpoints go to object storage.
+          - **Gate**: an automatic evaluation against the base model and a regression suite (general skills, safety). Only passing models get registered.
+          - **Hand-off**: the registry version is what serving deploys (multi-LoRA vLLM), with lineage back to the run.
+          - **Operations**: GPU utilisation and idle-time dashboards per team, job time limits (UC33 sets `activeDeadlineSeconds`), cost per run.
+      - level: Senior
+        q: "Three teams share 128 GPUs. One floods the queue with 1-GPU jobs; another needs a weekly 64-GPU run. How do you set up queues and quotas?"
+        a: |
+          - **Guaranteed quota per team** (Kueue ClusterQueue nominal quota), grouped in a **cohort** so idle GPUs can be borrowed.
+          - **Borrowing limits** so the 1-GPU team can use spare capacity but cannot hold all of it.
+          - **Preemption**: borrowed GPUs are taken back when the owning team submits work; jobs must checkpoint so preemption costs minutes, not days.
+          - **Gang admission**: the 64-GPU job is admitted only when all 64 are available. Partial starts waste GPUs and can deadlock.
+          - For the weekly big run: a **reservation or priority class** for its window, or a separate flavor/pool, so it does not wait forever behind small jobs (starvation).
+          - **Fair sharing** instead of first-come-first-served, so splitting into hundreds of tiny jobs gives no advantage.
+          - Watch **utilisation vs queue wait**: low utilisation with long waits means quotas or job shapes are wrong, not that you need more GPUs.
+      - level: Senior
+        q: "Data parallel training works, but the model no longer fits in GPU memory. What do you do next?"
+        a: |
+          Plain data parallel keeps a full copy on every GPU: it scales batch size, not model size. Next steps, cheapest first:
+          1. **Activation checkpointing**: keep only layer boundaries and recompute the rest in the backward pass (about a third more compute, much less memory). UC33 uses it (`--grad-ckpt`).
+          2. **Mixed precision** (bf16) and smaller micro-batches with **gradient accumulation** (effective batch = micro-batch x accumulation steps x GPUs).
+          3. **Sharding (FSDP / ZeRO)**: stage 1 splits optimizer state, stage 2 adds gradients, stage 3 / FSDP full shard splits the weights too. Costs extra network traffic, so it needs fast links.
+          4. **Tensor parallel** inside a node (fast NVLink), **pipeline parallel** across nodes, for very large models.
+          5. Or change the problem: LoRA / QLoRA instead of full fine-tuning.
+          Start from the numbers (memory needed vs per-GPU memory, link speed inside and between nodes) and pick the layout from the bottleneck.
+      - level: Senior
+        q: "One worker dies four hours into a 64-GPU run, or a spot node is reclaimed. What happens and how should the job recover?"
+        a: |
+          - Synchronous training stalls at the next all-reduce; the whole job fails or hangs. Partial clusters cannot continue, so the controller restarts **all** pods (gang semantics).
+          - Everything since the last **checkpoint** is lost. Pick the interval from the failure rate and the cost of a checkpoint.
+          - Make checkpoints cheap: **sharded** (each rank writes its piece in parallel), **asynchronous**, to object storage (S3), keep the last few, and test that they load.
+          - **Resume automatically**: the job finds the latest good checkpoint on start; with elastic training it can resume on fewer GPUs.
+          - On spot: catch the termination notice and write an emergency checkpoint.
+          - Watch for **hangs without errors** (one stuck rank): per-rank step-time and heartbeat timeouts.
+          Lab note: UC33's trainer saves only the final adapter (`save_strategy="no"`). Fine for a 15-minute run on one GPU, unacceptable for long or preemptible runs.
+      - level: Senior
+        q: "Loss was smooth, then spiked and never recovered. Separately, going from 16 to 64 GPUs gave 3.2x, not 4x. Where do you look?"
+        a: |
+          **Loss spike**
+          - A bad data shard (corrupt, wrong chat template, huge outliers): check which batches were in flight.
+          - Numeric overflow (fp16/fp8), gradient norm far above the clip threshold, learning rate too high after warm-up.
+          - Fix: roll back to the last good checkpoint, skip or fix the bad data, lower the LR or tighten clipping. Do not just restart from zero.
+          **Scaling below linear**
+          - Communication: all-reduce or FSDP gather time not overlapped with compute; slower links between nodes than inside them.
+          - **Stragglers**: one slow GPU or node sets the pace of every synchronous step; compare per-rank step times and evict it.
+          - Data loading or storage that cannot feed 4x more GPUs.
+          - Track GPU utilisation and model FLOPs utilisation (MFU), not just steps per second. About 80% scaling efficiency at 4x is often acceptable; decide if the extra speed is worth the GPUs.
+      - level: Senior
+        q: "How do you prove a fine-tuned model is better and safe enough to replace the base model?"
+        a: |
+          - **Baseline first**: the same test set on the base model with the best prompt you can write. Without it you cannot claim a gain.
+          - **Held-out test set** with no near-duplicates of training examples (contamination makes results look great and then vanish in the pilot). Split by what you want to learn: UC33 separates **unseen phrasing** from **unseen facts**.
+          - **Task metrics** that match the business: whole-record accuracy, not just per-field (UC34 measures exact record, parse rate and schema-valid rate).
+          - **Regression suite** for general skills and **safety**: fine-tuning, even on harmless data, can weaken refusals. Re-run guardrail and red-team checks (Day 9).
+          - **Cost and latency** per request, since a smaller tuned model is often the point.
+          - Then shadow or canary in production with quality signals, and keep the old version for one-switch rollback.
+          Never decide on training loss alone.
+      - level: Senior
+        q: "You want 30 customer-specific LoRA adapters on a shared GPU budget. How do you serve them, and what happens when the base model is upgraded?"
+        a: |
+          - **Multi-LoRA serving**: one vLLM loads the base once and many adapters (UC33/UC34 serve base, acme-it and acme-incident on one GPU). Requests pick the adapter by model name.
+          - **Limits**: how many adapters stay on the GPU at once, the maximum rank, extra latency when an adapter must be loaded, and mixed batches costing a bit of throughput. Size these settings and keep hot adapters loaded.
+          - **Isolation**: route each customer only to its own adapter at the gateway; adapters can leak training data, so treat them like data.
+          - **Merge or not**: merge when one tuned model gets all the traffic (no extra latency); keep separate when many share a base.
+          - **Base upgrade**: an adapter is tied to the exact base weights. A new base means **retraining every adapter**, re-evaluating and rolling out side by side. So keep training data, configs and the pipeline versioned, and make retraining a button, not a project.
+      - level: Senior
+        q: "How do you use synthetic data for fine-tuning without hurting the model?"
+        a: |
+          - **Decide the source**: templates and rules (UC34 generates alerts from scenarios, so labels are exactly right), or a larger teacher model. Check the teacher's licence allows training on its output.
+          - **Seed and diversity**: start from real examples and a taxonomy of tasks and skills; vary phrasing (UC33 uses 3 paraphrases per fact) so the model does not learn one wording.
+          - **Filter**: validate against schemas, drop wrong or low-quality samples (rules or an LLM judge), remove near-duplicates.
+          - **No leaks**: generate the test set separately, or hold out whole topics, so the model is not tested on its own training data.
+          - **Mix** in real and general-purpose data to limit forgetting.
+          - **Measure** on real, human-checked examples, never only on synthetic ones. Synthetic data amplifies the teacher's mistakes and biases.
+          - **Version** the generator, prompts and seed data with the dataset, so a run can be reproduced months later.
+    ucs: [uc33, uc34, uc35]
+
+ucs:
+  uc33:
+    title: "LoRA fine-tuning with Ray"
+    day: 10
+    status: "Dry-run only (training not run)"
+    problem: "Teach a small model company-specific IT conventions, train it on a temporary Ray cluster, serve the adapter next to the base model and measure the gain."
+    example: "An IT help desk wants its assistant to know that change windows are Tuesday nights and tickets start with a given prefix, without a big model or a long prompt."
+    flows:
+      - name: "Training the adapter"
+        nodes:
+          - {id: ds, label: "57 train / 15 test\nQ&A (24 ACME facts)", kind: data, at: [0, 1]}
+          - {id: rj, label: "RayJob\n(KubeRay)", kind: platform, at: [1, 1]}
+          - {id: hd, label: "Ray head\n(CPU only)", kind: platform, at: [2, 0]}
+          - {id: wk, label: "GPU worker (L4)\nTrainer + PEFT LoRA", kind: code, at: [2, 1]}
+          - {id: bm, label: "Granite 3.1 2B\n(HF Hub)", kind: model, at: [2, 2]}
+          - {id: pvc, label: "Adapter files\n(training PVC)", kind: data, at: [3, 1]}
+        steps:
+          - [ds, rj, "Data and train_lora.py are mounted from a ConfigMap; the RayJob is submitted."]
+          - [rj, hd, "KubeRay starts a temporary cluster: a head without a GPU..."]
+          - [rj, wk, "...and one GPU worker. The cluster is deleted when the job ends."]
+          - [hd, wk, "Ray Train runs the training function on the worker."]
+          - [bm, wk, "The worker downloads the base model."]
+          - [wk, pvc, "Train LoRA r=16 on the attention layers, grading only answer tokens; save the adapter."]
+      - name: "Serving and comparing"
+        nodes:
+          - {id: src, label: "Training PVC", kind: data, at: [0, 0]}
+          - {id: cp, label: "copy_adapter.sh", kind: code, at: [1, 0]}
+          - {id: srv, label: "vLLM: base +\nacme-it adapter", kind: model, at: [2, 0]}
+          - {id: cmp, label: "compare.py", kind: code, at: [3, 0]}
+          - {id: jd, label: "Judge model\n(optional)", kind: model, at: [2, 1]}
+          - {id: ev, label: "15 held-out\nquestions", kind: data, at: [3, 1]}
+        steps:
+          - [src, cp, "Stream the adapter to the model namespace's volume (server stopped first)."]
+          - [cp, srv, "vLLM starts with --enable-lora: one base, adapter served by name."]
+          - [ev, cmp, "Questions split into unseen phrasing and unseen fact."]
+          - [cmp, srv, "Ask each question to the base and to acme-it."]
+          - [cmp, jd, "Score: ROUGE-L, key-fact recall and an optional LLM-judge score."]
+    badges:
+      rhoai: ["KubeRay (ray: Managed)", "RHOAI Ray image", "KServe + vLLM runtime with LoRA"]
+      openshift: ["PVCs", "ConfigMap for code", "GPU node tolerations"]
+      other: ["Hugging Face Transformers, PEFT", "Ray Train"]
+      code: ["make_dataset.py", "train_lora.py", "copy_adapter.sh", "compare.py"]
+    result: "Training was not run (by decision); the PVC, RayJob and LoRA InferenceService all passed a server-side dry run. The lab is designed to show key-fact recall rising from about 0.1 to about 0.8 on unseen phrasing, and no real gain on facts held out of training."
+    lesson: "LoRA teaches style and facts it has seen, not new facts. Pair it with RAG for knowledge that changes, and always compare against the base model on held-out questions."
+    gotcha: "The trainer saves only the final adapter (no checkpoints), and the adapter sits on a namespaced read-write-once volume, so copying it means stopping the model server. In production, write checkpoints and adapters to object storage and register them."
+    shots: [uc33-1.png]
+  uc34:
+    title: "Small fine-tuned model for structured output"
+    day: 10
+    status: "Dry-run only (training not run)"
+    problem: "Turn messy alert text into a strict JSON incident record, and find out whether a small fine-tuned model beats a big general one on accuracy and cost."
+    example: "A managed-services provider triages thousands of alerts a day and wants a cheap 2B model to fill in service, severity, component, action and priority exactly."
+    flows:
+      - name: "Train, serve, compare five targets"
+        nodes:
+          - {id: sch, label: "IncidentTriage\nJSON schema", kind: data, at: [0, 0]}
+          - {id: gen, label: "make_dataset.py\n300 / 60 alerts", kind: code, at: [0, 1]}
+          - {id: tr, label: "RayJob (UC33)\nacme-incident", kind: platform, at: [1, 1]}
+          - {id: v, label: "One vLLM: base,\nacme-it, acme-incident", kind: model, at: [2, 0.5]}
+          - {id: big, label: "Larger general\nmodel (remote)", kind: model, at: [2, 1.6]}
+          - {id: ev, label: "eval_structured.py", kind: code, at: [3, 1]}
+        steps:
+          - [sch, gen, "Labels follow the schema's fixed lists (severity, priority...)."]
+          - [gen, tr, "Train 2 epochs; labels come from the scenario that made each alert, so they are exact."]
+          - [tr, v, "Add the new adapter to the UC33 server: one base now serves three models."]
+          - [ev, v, "Small model: base, + LoRA, + LoRA with guided JSON decoding."]
+          - [ev, big, "Baselines: the large model plain and with guided decoding."]
+    badges:
+      rhoai: ["KubeRay", "vLLM structured output (json_schema)", "KServe multi-LoRA"]
+      openshift: ["InferenceService patch"]
+      other: ["Hugging Face PEFT"]
+      code: ["Schema and dataset generator", "train-config.env (reuses UC33 pipeline)", "eval_structured.py (parse rate, exact record, cost per 1k)"]
+    result: "Training was not run; the RayJob passed a server dry run. A live 5-sample check showed the remote large model 100% schema-valid with and without guided decoding. The lab is designed to show the 2B adapter matching or beating the larger model on exact-record accuracy at a fraction of the GPU time."
+    lesson: "Guided decoding fixes the format, fine-tuning fixes the judgement (for example \"critical means P1\"). Measure whole records, and compare cost per request, not just accuracy."
+    gotcha: "Structured decoding guarantees valid JSON, not correct JSON. A 100% schema-valid rate can hide wrong values in every field."
+    shots: []
+  uc35:
+    title: "Text-to-speech fine-tune with Kubeflow Trainer"
+    day: 10
+    status: "Walkthrough; server dry-run only"
+    problem: "Package a speech-model fine-tune for a new language as a standard training job that uses a platform-owned template."
+    example: "A public broadcaster wants a voice for a regional language and needs its data scientists to launch GPU jobs without writing Kubernetes YAML for torchrun."
+    flows:
+      - name: "Who owns what in a TrainJob"
+        nodes:
+          - {id: ops, label: "Platform team", kind: person, at: [0, 0]}
+          - {id: ctr, label: "ClusterTrainingRuntime\ntorch-distributed", kind: platform, at: [1, 0]}
+          - {id: dsc, label: "Data scientist", kind: person, at: [0, 1]}
+          - {id: tj, label: "TrainJob\n(numNodes, GPUs)", kind: platform, at: [1, 1]}
+          - {id: js, label: "JobSet + torchrun\n'node' pods", kind: platform, at: [2, 1]}
+          - {id: hf, label: "Speech dataset +\nbase model (HF)", kind: data, at: [3, 0]}
+          - {id: sc, label: "finetune_tts.py\n(SpeechT5)", kind: code, at: [3, 1]}
+          - {id: out, label: "Tuned TTS model\n(PVC)", kind: data, at: [4, 1]}
+        steps:
+          - [ops, ctr, "Owns the template: Red Hat CUDA torch image, torchrun launcher, job layout."]
+          - [dsc, tj, "Writes a short TrainJob: script, GPUs per node, number of nodes."]
+          - [tj, ctr, "runtimeRef points at the template."]
+          - [tj, js, "The trainer creates the job set and pods."]
+          - [js, sc, "Run the script: resample audio to 16 kHz, normalise text, speaker embeddings, log-mel targets."]
+          - [hf, sc, "This runtime has no initializer, so the script downloads data and model itself."]
+          - [sc, out, "Save the tuned model to the output volume."]
+    badges:
+      rhoai: ["Kubeflow Trainer v2 (TrainJob)", "ClusterTrainingRuntime torch-distributed"]
+      openshift: ["PVC", "ConfigMap for code", "JobSet"]
+      other: ["Hugging Face Transformers, SpeechBrain"]
+      code: ["finetune_tts.py", "TrainJob with podTemplateOverrides"]
+    result: "Walkthrough only: the torch-distributed runtime exists on the cluster and the PVC and TrainJob passed a server dry run. A real run needs about 1-2 GPU hours."
+    lesson: "Split responsibilities: the platform owns runtimes (image, launcher, security), data scientists only reference them. RayJob suits Python-native work and tuning sweeps; TrainJob suits standard PyTorch DDP/FSDP."
+    gotcha: "Without an initializer, the GPU pod spends paid GPU time downloading data and models. Stage them first (initializer or pre-filled volume) to keep downloads off the GPU's clock."
+    shots: [uc35-1.png]

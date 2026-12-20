@@ -1,0 +1,284 @@
+# Area 4: AI gateway and model access (MaaS). Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a04:
+    num: 4
+    title: "AI gateway and model access (MaaS)"
+    tagline: "One governed front door for every model: who may call it, how much, and who pays."
+    learn:
+      - "What an AI gateway adds to a normal API gateway: token-based limits, model routing, usage metering, provider keys kept hidden."
+      - "How API keys, tiers and quotas turn a raw model endpoint into an internal product (model-as-a-service)."
+      - "How to keep the gateway itself reliable and fair: rate-limit algorithms, noisy neighbours, failover, fail open vs closed."
+    concepts:
+      - [API gateway, "A single entry point in front of services: TLS, authentication, routing, rate limits, logging. Counts requests; does not understand what is inside them."]
+      - [AI gateway, "An API gateway that understands model traffic: reads the model name, counts tokens, enforces token quotas, routes to self-hosted or external models, and records usage and cost per team."]
+      - [Gateway API, "The Kubernetes standard for traffic entry (Gateway, HTTPRoute), successor of Ingress. Policies such as auth and rate limits attach to a Gateway or a route."]
+      - [API key, "A secret string that identifies the caller (a user, team or app). Simple for programs; must be scoped, rotated and revocable."]
+      - [OIDC token, "A short-lived signed token from an identity provider (Keycloak, Entra ID). Better for people and for linking calls to real accounts; API keys stay common for scripts and apps."]
+      - [Rate limit, "A cap on calls per time window, per key (for example 30 requests/minute). Protects GPUs from floods; returns HTTP 429 when exceeded."]
+      - [Token-based rate limit, "A cap on tokens (prompt + answer) per time window instead of requests, because a 4,000-token prompt costs far more than \"hi\"."]
+      - [Quota / tier, "A budget attached to a plan: free, premium, enterprise. Tiers set limits, which models you may use, and priority."]
+      - [Token bucket, "A rate-limit algorithm: a bucket refills at a steady rate, each call takes tokens out. Allows short bursts and is smoother than fixed one-minute windows."]
+      - [Usage metering, "Recording tokens, model, team and cost for every call, so usage can be shown, charged back to teams and checked against invoices."]
+      - [Model-as-a-service (MaaS), "Offering models internally like a cloud provider does: a catalog, self-service keys, subscriptions with limits, one OpenAI-compatible URL, usage dashboards."]
+      - [Model routing and fallback, "Mapping a model name or alias to the actual deployment, and switching to a backup model or provider when one fails or is overloaded."]
+      - [Policy as code, "Auth and limit rules written as Kubernetes objects (AuthPolicy, RateLimitPolicy, TokenRateLimitPolicy) and versioned in git like any other config."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: portal, label: "Self-service portal\n(MaaS: catalog, keys)", kind: app, at: [0, 0]}
+        - {id: team, label: "App team", kind: person, at: [0, 1]}
+        - {id: gw, label: "AI gateway\n(Gateway API + Envoy)", kind: platform, at: [1, 1]}
+        - {id: auth, label: "Auth\n(API key / OIDC)", kind: guard, at: [2, 0]}
+        - {id: lim, label: "Limits\n(requests, tokens)", kind: guard, at: [2, 2]}
+        - {id: own, label: "Self-hosted models\n(vLLM on KServe)", kind: model, at: [3, 0.6]}
+        - {id: ext, label: "External models\n(provider APIs)", kind: model, at: [3, 1.6]}
+        - {id: meter, label: "Usage metering\n(dashboards, chargeback)", kind: data, at: [1, 2.4]}
+      steps:
+        - [team, portal, "The team picks models and a tier, and gets an API key (UC5, MaaS)."]
+        - [team, gw, "The app calls one OpenAI-compatible URL with its key."]
+        - [gw, auth, "Who is calling, which tier, which models are allowed? Bad key: 401 (UC4)."]
+        - [gw, lim, "Count requests and tokens per key; over the quota: 429 (UC4, UC5)."]
+        - [gw, own, "Route by model name to a self-hosted model."]
+        - [gw, ext, "Or to an outside provider; the provider's key stays inside the gateway."]
+        - [lim, meter, "Token counts per team and tier feed dashboards and chargeback."]
+        - [gw, team, "The answer comes back with its token usage."]
+    landscape:
+      - category: "Kubernetes gateway (data plane)"
+        rhoai: "Gateway API on OpenShift (Envoy-based, GatewayClass openshift-default); inference gateway for llm-d"
+        oss: "Envoy Gateway, Istio, kgateway, Kong Gateway, Apache APISIX, NGINX Gateway Fabric"
+        cloud: "Amazon API Gateway, Azure API Management, Google Apigee, Google Cloud Load Balancing with GKE Gateway"
+        pick: "A Gateway API implementation when you run Kubernetes and want policies as YAML; a managed API gateway when your apps live in one cloud."
+      - category: "AI / LLM gateway"
+        rhoai: "Models-as-a-Service (MaaS) on Red Hat Connectivity Link (Kuadrant)"
+        oss: "LiteLLM, Envoy AI Gateway, Kong AI Gateway, Portkey Gateway"
+        cloud: "Azure API Management AI gateway, Cloudflare AI Gateway, Databricks Mosaic AI Gateway, Vercel AI Gateway, OpenRouter"
+        pick: "Self-hosted gateway when models and data stay on-prem; a SaaS gateway to reach many outside providers fast."
+      - category: "Authentication and keys"
+        rhoai: "Authorino via AuthPolicy (API keys as Secrets, OIDC, OPA rules); MaaS API keys and external OIDC"
+        oss: "Keycloak, Authorino, Open Policy Agent, Dex"
+        cloud: "Microsoft Entra ID, Amazon Cognito, Google Identity Platform, Okta, Apigee API keys"
+        pick: "OIDC for people and audit; scoped, rotated API keys for apps and scripts; never share one key across teams."
+      - category: "Rate limits and quotas"
+        rhoai: "Limitador via RateLimitPolicy and TokenRateLimitPolicy; MaaS subscriptions and tiers"
+        oss: "Envoy rate limit service, Kong rate limiting, LiteLLM budgets and limits, Redis-based limiters"
+        cloud: "Azure API Management token limit policy, Amazon API Gateway usage plans, Apigee quotas, provider-side TPM quotas"
+        pick: "Token-per-minute limits per key plus a request limit against floods; a shared top limit so teams cannot oversubscribe the GPUs."
+      - category: "Usage metering and chargeback"
+        rhoai: "Limitador metrics in Prometheus, MaaS observability dashboard"
+        oss: "OpenMeter, Langfuse, LiteLLM spend tracking, OpenTelemetry + Prometheus"
+        cloud: "Azure API Management token metrics, Cloudflare AI Gateway analytics, Databricks system tables"
+        pick: "Emit one usage record per call (team, model, tokens, cost) off the hot path; reconcile with provider invoices."
+      - category: "Developer portal"
+        rhoai: "MaaS page in the dashboard (catalog, keys, usage); Red Hat Developer Hub"
+        oss: "Backstage, static OpenAPI docs (lab UC5)"
+        cloud: "Azure API Management developer portal, Apigee developer portal, AWS API Gateway portal"
+        pick: "Self-service keys and clear limits reduce tickets; publish an OpenAPI spec and code samples."
+      - category: "Inference-aware routing"
+        rhoai: "llm-d inference gateway (Gateway API Inference Extension)"
+        oss: "Gateway API Inference Extension, NVIDIA Dynamo router, AIBrix"
+        cloud: "GKE Inference Gateway"
+        pick: "Add it behind the AI gateway when one model runs on many replicas; the AI gateway decides who may call, this decides which replica answers."
+    same_names: "An AI gateway is MaaS on Kuadrant in RHOAI, an AI gateway in Azure API Management, Kong and Cloudflare, an LLM proxy in LiteLLM and Mosaic AI Gateway in Databricks. A tier is a subscription in MaaS, a product in Azure APIM, a usage plan in Amazon API Gateway and an API product in Apigee. Token limits are TPM (tokens per minute) at OpenAI, Azure and Bedrock."
+    read:
+      - [Configure, "Control model access within a cluster with MaaS", "When to control access within a cluster"]
+      - [Configure, "Control model access within a cluster with MaaS", "Models-as-a-Service custom resources"]
+      - [Configure, "Control model access within a cluster with MaaS", "Manage MaaS subscriptions and access"]
+      - [Configure, "Control model access within a cluster with MaaS", "Manage API key lifecycles for Models-as-a-Service"]
+      - [Configure, "Control model access within a cluster with MaaS", "MaaS usage reference and best practices"]
+      - [Configure, "Control model access within a cluster with MaaS", "Monitor MaaS usage by using the observability dashboard"]
+      - [Configure, "Configure MCP server management", "Gateways comparison"]
+      - [Develop, "Access models through governed endpoints", "Understand your subscriptions and limits"]
+      - [Develop, "Access models through governed endpoints", "Manage your API keys"]
+      - [Secure, "Authentication and authorization controls for your model endpoints", "Authentication and authorization controls for your model endpoints"]
+    upstream:
+      - ["Kubernetes Gateway API", "https://gateway-api.sigs.k8s.io/"]
+      - ["Kuadrant (AuthPolicy, RateLimitPolicy, TokenRateLimitPolicy)", "https://docs.kuadrant.io/"]
+      - ["Envoy AI Gateway", "https://aigateway.envoyproxy.io/"]
+      - ["LiteLLM proxy", "https://docs.litellm.ai/"]
+      - ["Gateway API Inference Extension", "https://gateway-api-inference-extension.sigs.k8s.io/"]
+    selfcheck_sources:
+      - ["Mockingly: LLM gateway system design interview guide", "https://www.mockingly.ai/blog/llm-gateway-system-design"]
+      - ["PracHub: LLM gateway system design (routing, rate limits, fallbacks, cost)", "https://prachub.com/resources/llm-gateway-system-design-interview-routing-rate-limits-fallbacks-and-cost-controls"]
+      - ["CodingInterview: Design an internal LLM gateway", "https://www.codinginterview.net/2026/10/design-internal-llm-gateway.html"]
+      - ["ultimate-ai-engineering-guide: multi-tenant LLM gateway with rate limits (GitHub)", "https://github.com/mchittineni/ultimate-ai-engineering-guide/blob/main/ai-system-design/how-do-you-design-a-multi-tenant-llm-gateway-with-rate-limits.md"]
+    selfcheck:
+      - level: Senior
+        q: "Why put an AI gateway in front of models instead of letting each team call them directly or share a client library?"
+        a: |
+          Without a gateway: provider keys end up in many apps, every team writes its own retries, nobody sees total cost, and a limit inside one process cannot share a company-wide GPU or provider quota.
+          **The gateway owns**: authentication, quotas and budgets, model routing and aliases, provider keys, usage metering, common safety controls, one OpenAI-compatible API.
+          **It should not own**: product prompts, business workflows, or domain permissions (who may see which customer); those stay in the app.
+          **Trade-off**: it becomes a critical dependency, so run several replicas across zones, keep its added latency small, and plan what happens when it fails.
+      - level: Senior
+        q: "How do you enforce a tokens-per-minute limit when you do not know the answer length until it finishes?"
+        a: |
+          **Estimate, admit, reconcile**:
+          1. Count the prompt tokens with a real tokenizer (not characters) and reserve `max_tokens` for the answer.
+          2. Check the request, token and budget buckets in one atomic step (for example one Redis script), so parallel requests cannot all slip through.
+          3. Not enough left: reply 429 with a `Retry-After` time.
+          4. When the answer ends, use the `usage` block to give back what was not used.
+          Watch for: apps that set a huge `max_tokens` and waste quota (cap it per tier), and reservations from crashed requests (give them an expiry time).
+          Simpler variant (UC5's TokenRateLimitPolicy): count the real tokens after each response and block the *next* request once over budget. Easier, but one big request can overshoot.
+      - level: Senior
+        q: "Fixed window, sliding window or token bucket: which rate-limit algorithm, and how do you enforce it across many gateway replicas?"
+        a: |
+          - **Fixed window** (count per minute): simplest, but allows up to 2x the limit around the window boundary (end of one minute + start of the next).
+          - **Sliding window**: smoother, a bit more state.
+          - **Token bucket**: refills steadily, allows controlled bursts, handles calls of different cost (tokens) naturally. Usually the best fit for LLM traffic.
+          **Across replicas**: a central counter store (Redis, Limitador) gives exact limits but adds a network hop; local counters per replica are fast but let a bit more through. A common middle way: central counters for quotas and budgets, local limits as a backstop.
+          Also decide **what you count by**: per key, per user, per team, per model, and say so in the API docs.
+      - level: Senior
+        q: "Every team is within its own limits, yet the GPUs (or the provider) are overloaded. Why, and what do you do?"
+        a: |
+          The per-team limits add up to more than the real capacity (oversubscription). One team's batch job can then starve another team's chat users: the noisy-neighbour problem.
+          - Add a **shared top-level limit** that matches the real capacity of the model or provider account.
+          - **Priorities**: interactive traffic first; batch waits in a queue until there is room.
+          - **Weighted fair sharing in tokens** between teams when capacity is tight.
+          - Give big batch users their own pool, or off-peak windows.
+          - Static splits per team are simple but waste idle capacity; borrowing unused capacity is better but harder.
+      - level: Senior
+        q: "A model backend or outside provider starts returning 429s or errors. How should the gateway react?"
+        a: |
+          - **Retry carefully**: only for temporary errors, honour `Retry-After`, back off with random jitter, cap the retries, and keep a retry budget so retries do not double the load.
+          - **Circuit breaker** per model and provider: after repeated failures stop sending traffic, probe now and then, bring traffic back slowly.
+          - **Read the provider's remaining-quota headers** and slow down before the 429s start.
+          - **Fallback chain** per model alias (self-hosted → second region → other provider), but only to a target that meets the same rules: data residency, quality, context size, tool support. Regulated routes should fail rather than silently send data elsewhere.
+          - Record every fallback so quality changes can be explained.
+      - level: Senior
+        q: "What changes in the gateway design because LLM answers are streamed?"
+        a: |
+          - **Failover only before the first token** has been sent. After that, end the stream with an error and let the client retry; never stitch two models' answers together.
+          - **Two timeouts**: time to first token and total time. Long answers are normal; a silent backend is not.
+          - **Usage on broken streams**: the final usage block never arrives if the stream breaks, so count tokens while streaming and settle the usage record later.
+          - **Proxy settings**: turn off response buffering on every hop and send keep-alive comments so idle timeouts do not cut long answers.
+          - Free the backend's capacity when the client disconnects.
+      - level: Senior
+        q: "The rate-limit store (for example Redis or Limitador) goes down. Should the gateway fail open or fail closed?"
+        a: |
+          Decide this in advance and write it down.
+          - **Fail closed** (block everything): safe for cost, but a small store outage becomes a company-wide AI outage. Usually the wrong default for internal traffic.
+          - **Fail open with local limits**: each gateway replica enforces roughly 1/N of each team's quota from memory, then the usage ledger is reconciled when the store is back.
+          - **Hard rules stay strict**: money budgets for outside providers, or regulated routes, can use a stricter degraded mode than ordinary rate limits.
+          - Same question for the auth service: auth should fail closed (no anonymous access), so run it highly available.
+      - level: Senior
+        q: "How do you meter usage and charge it back to teams accurately?"
+        a: |
+          - **One usage record per call**: team, key, app, model, route, prompt tokens, answer tokens, cached tokens, cost, latency, status, fallback used.
+          - Write it **off the hot path** (a queue into a database or warehouse), never slowing the request.
+          - Apply **versioned prices** per model; reconcile daily with provider invoices (aim for ~1% drift) and with GPU cost for self-hosted models.
+          - Report **cost per successful task** per team, not just token totals.
+          - Alert on quota use, budget burn rate, 429 rates (both from you and from providers) and unusual spikes (a leaked key looks like a spike).
+          UC5 is designed to show the simple version: Limitador token counters per tier, read from Prometheus by a usage report.
+      - level: Senior
+        q: "How do you manage API keys safely for hundreds of users and apps?"
+        a: |
+          - **One key per user or app**, never one shared team key: otherwise you cannot tell who did what or revoke one person.
+          - **Scope** keys: allowed models, tier, expiry date. Separate **service keys** for apps from personal keys (in the capstone, one app made ~3 gateway calls per user question and hit the 30/min personal limit until it got its own service-tier key).
+          - **Store only a hash** of the key where possible; show the full key once at creation.
+          - **Rotate and revoke**: expiry dates, overlap periods for rotation, instant revocation (in UC4/UC5 deleting the Secret revokes the key at once).
+          - **Leak detection**: secret scanning in git, alerts on unusual usage. Watch tooling too: the labs found key values copied into `last-applied-configuration` annotations by client-side `oc apply`, fixed with server-side apply.
+          - Prefer **OIDC tokens** for people so access follows their real account and leaves with them.
+      - level: Senior
+        q: "Design an internal model-as-a-service for 40 teams using both self-hosted and outside models."
+        a: |
+          - **Catalog**: approved models with clear names and aliases, owner, context size, price per million tokens, data rules (which may receive confidential data).
+          - **Access**: self-service subscriptions per team and tier; keys or OIDC; per-model allow lists; external identity provider for people.
+          - **Limits**: token-per-minute and daily budgets per subscription, a request limit against floods, a shared ceiling per model, priority for interactive traffic.
+          - **Routing**: one OpenAI-compatible URL; aliases mapped to self-hosted vLLM or outside providers with fallback rules; provider keys only inside the gateway.
+          - **Metering**: usage records, dashboards per team, monthly chargeback, invoice reconciliation.
+          - **Safety and audit**: guardrails on input and output, audit logs without raw sensitive data, caching only within one team.
+          - **Reliability**: gateway in several zones, circuit breakers, documented fail-open/closed behaviour, SLOs for added latency.
+          On RHOAI this is MaaS: the same Gateway + Kuadrant AuthPolicy and TokenRateLimitPolicy building blocks as UC4 and UC5, behind a self-service UI.
+    ucs: [uc04gw, uc05]
+
+ucs:
+  uc04gw:
+    uc: 4
+    title: "AI gateway in front of vLLM: keys and rate limits"
+    day: 2
+    problem: "The model endpoint from UC4 accepts anyone inside the cluster. Put one public HTTPS front door in front of it with API keys and per-user limits."
+    example: "An insurer opens its claims model to five internal apps, and needs to know who called it and to stop one app from flooding the GPU."
+    flows:
+      - name: "Building the front door"
+        nodes:
+          - {id: cert, label: "Certificate\n(cert-manager)", kind: platform, at: [0, 0]}
+          - {id: gw, label: "Gateway ai-gateway\n(HTTPS, load balancer)", kind: platform, at: [1, 0]}
+          - {id: rt, label: "HTTPRoute\n/<model>/v1 → /v1", kind: platform, at: [2, 0]}
+          - {id: m, label: "vLLM predictor\n(UC4 serving)", kind: model, at: [3, 0]}
+          - {id: key, label: "API key Secrets\n(user id, tier)", kind: data, at: [1, 1]}
+          - {id: ap, label: "AuthPolicy\n(API keys)", kind: guard, at: [2, 1]}
+          - {id: rl, label: "RateLimitPolicy\n30/min per user", kind: guard, at: [3, 1]}
+        steps:
+          - [cert, gw, "A publicly trusted TLS certificate for the gateway host name."]
+          - [gw, rt, "The Gateway gets a load balancer and DNS name; the route attaches to it."]
+          - [rt, m, "Paths like /granite-3-1-8b-instruct/v1/... are rewritten to /v1/... on the model's Service."]
+          - [key, ap, "Keys are Secrets labelled for the gateway and annotated with user id and tier (create-api-key.sh)."]
+          - [ap, rt, "The AuthPolicy attaches to the route: no valid key, no access."]
+          - [rl, rt, "The RateLimitPolicy attaches too: 30 requests/min per user, 600/min for service-tier keys."]
+      - name: "One request through the gateway"
+        nodes:
+          - {id: c, label: "Client\n(OpenAI SDK, curl)", kind: app, at: [0, 1]}
+          - {id: g, label: "AI gateway\n(Envoy)", kind: platform, at: [1, 1]}
+          - {id: a, label: "Authorino\n(check the key)", kind: guard, at: [1, 0]}
+          - {id: l, label: "Limitador\n(count per user)", kind: guard, at: [2, 0]}
+          - {id: v, label: "vLLM\nGranite 8B", kind: model, at: [2, 1]}
+        steps:
+          - [c, g, "POST /chat/completions with Authorization: Bearer <key>."]
+          - [g, a, "Valid key? Returns user id and tier. No key or a bad key: 401."]
+          - [g, l, "Under 30 calls this minute? Over the limit: 429."]
+          - [g, v, "Allowed: forward to the model."]
+          - [v, g, "Answer with token usage."]
+          - [g, c, "Back to the client. 401s and 429s never reach the GPU."]
+    badges:
+      rhoai: ["InferenceService with built-in auth off (the gateway enforces it)", "MaaS uses the same building blocks"]
+      openshift: ["Gateway API (GatewayClass openshift-default)", "HTTPRoute", "cert-manager Certificate"]
+      other: ["Red Hat Connectivity Link (Kuadrant: Authorino, Limitador)"]
+      code: ["create-api-key.sh", "test_gateway.py"]
+    result: "test_gateway.py: no key 401, bad key 401, valid key 200 (1.4 s, 80 tokens), burst of 50: 29x200 and 21x429. Later labs (guardrails, access control, the capstone app) send their model traffic through this gateway."
+    lesson: "Put auth and limits in front of the model once, not in every app. Different callers need different limits: the capstone app made ~3 gateway calls per user question and hit the 30/min personal limit until it got its own service-tier key."
+    gotcha: "OpenShift only publishes DNS for Gateways in openshift-ingress (elsewhere the host hit the router: 503). And RHOAI expects Authorino over TLS, so a plain-HTTP Authorino gave HTTP 500 on every request until a TLS listener was added."
+    shots: [uc4-2.png, uc4-3.png, uc4-4.png]
+  uc05:
+    title: "Token provider: tiers, quotas and a developer portal"
+    day: 2
+    status: "Not run on the cluster"
+    problem: "Turn the UC4 gateway into an internal AI product: keys per team, token budgets per tier, usage reports and self-service docs."
+    example: "A bank's platform team gives the chatbot team a premium tier and interns a free tier, and shows each department its monthly token use."
+    flows:
+      - name: "Getting access"
+        nodes:
+          - {id: t, label: "Team\n(free or premium)", kind: person, at: [0, 0]}
+          - {id: p, label: "Developer portal\n(tiers, OpenAPI)", kind: app, at: [0, 1]}
+          - {id: s, label: "create-api-key.sh\n<team> <tier>", kind: code, at: [1, 0]}
+          - {id: k, label: "Key Secret\n(tier annotation)", kind: data, at: [2, 0]}
+        steps:
+          - [t, p, "Read the tiers, limits, code samples and OpenAPI spec."]
+          - [t, s, "Ask for a key; the platform team issues one for the team and tier."]
+          - [s, k, "The key is a Secret marked with the tier; deleting it revokes the key at once."]
+      - name: "Token quotas and usage"
+        nodes:
+          - {id: app, label: "Team app", kind: app, at: [0, 1]}
+          - {id: gw, label: "AI gateway\n(UC4 + AuthPolicy)", kind: platform, at: [1, 1]}
+          - {id: trl, label: "TokenRateLimitPolicy\nfree/premium/enterprise", kind: guard, at: [1, 0]}
+          - {id: lim, label: "Limitador\n(token counters)", kind: guard, at: [2, 0]}
+          - {id: m, label: "vLLM model", kind: model, at: [2, 1]}
+          - {id: prom, label: "Prometheus /\nThanos", kind: data, at: [3, 0]}
+          - {id: rep, label: "usage_report.py", kind: code, at: [3, 1]}
+        steps:
+          - [app, gw, "Chat request with the team's key; the AuthPolicy adds its tier."]
+          - [gw, m, "Forward; the answer's usage block says how many tokens were used."]
+          - [gw, lim, "Add those tokens to this user's counter for the tier."]
+          - [trl, lim, "Budgets per tier: tokens per minute (plus per day for enterprise)."]
+          - [lim, gw, "Over budget: the next request gets 429."]
+          - [lim, prom, "Counters are scraped (PodMonitor)."]
+          - [prom, rep, "Report tokens per tier and team for the last hour."]
+    badges:
+      rhoai: ["Models-as-a-Service (automates tiers, keys and usage on the same policies)"]
+      openshift: ["PodMonitor (user workload monitoring)", "Portal Deployment + Route", "ConfigMap"]
+      other: ["Red Hat Connectivity Link (TokenRateLimitPolicy, Limitador)"]
+      code: ["create-api-key.sh", "quota_test.py", "usage_report.py", "Portal (index.html, openapi.yaml)"]
+    result: "Designed to show: the free key gets 429 near its tokens-per-minute budget while the premium key keeps going; the usage report shows tokens per tier from Limitador counters; the portal shows the gateway URL, tiers and a downloadable OpenAPI spec."
+    lesson: "Requests are the wrong unit for LLMs: a 4,000-token prompt costs far more than \"hi\". Limit and charge in tokens, and keep a request limit as well against floods."
+    gotcha: "The usage report and Limitador metrics need user workload monitoring, which was off on the lab cluster when the lab was written. Keys are plain Secrets: rotation means delete and recreate, and they must be created with server-side apply so the key value is not copied into an annotation."
+    shots: []

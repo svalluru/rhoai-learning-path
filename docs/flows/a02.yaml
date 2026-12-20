@@ -1,0 +1,328 @@
+# Area 2: Identity, access and multi-tenancy (same schema as docs/flows.yaml, see its header comment).
+
+areas:
+  a02:
+    num: 2
+    title: "Identity, access and multi-tenancy"
+    tagline: "Know who (or which agent) is calling, allow only what they need, keep tenants apart, and record everything."
+    learn:
+      - "How people and workloads get an identity (SSO/OIDC, service accounts, workload identity) and how RBAC turns identity into permissions."
+      - "How to keep teams and tenants apart on one platform: projects, quotas, network policies, gateway policies, and when to use separate clusters instead."
+      - "How to apply least privilege to AI agents: a sandbox around the code, a policy on every tool call, per-agent API grants, and a tamper-evident audit trail."
+    concepts:
+      - [Authentication vs authorization, "Authentication answers \"who are you?\" (login, token). Authorization answers \"what may you do?\" (roles, policies). Most security bugs are a missing or wrong authorization check."]
+      - [OIDC and SSO, "OpenID Connect lets a platform trust the company's identity provider (Entra ID, Okta, Keycloak). Users log in once; their group memberships come along in the token and drive access."]
+      - [RBAC, "Role-based access control. A Role lists allowed actions (verbs) on resources; a RoleBinding gives that Role to users, groups or service accounts. Namespaced roles for teams, ClusterRoles only for the platform team."]
+      - [Service account, "An identity for a program, not a person. Each workload or agent gets its own, with only the permissions it needs. Don't mount its token unless the pod really calls the Kubernetes API."]
+      - [Workload identity, "A short-lived, automatically issued identity for a workload (projected tokens, SPIFFE/SPIRE, cloud workload identity), so no long-lived passwords or API keys are stored in the pod."]
+      - [Least privilege, "Give every person, workload and agent the smallest set of permissions that still lets it do its job, and nothing \"just in case\". Default deny, then allow explicitly."]
+      - [Project / namespace, "The basic unit of separation in Kubernetes and OpenShift: names, roles, quotas and policies are scoped to it. A namespace alone is not a security boundary; it needs RBAC, quotas and network policy too."]
+      - [Multi-tenancy, "Several teams or customers share one platform. Soft tenancy: namespaces + RBAC + quotas + network policy. Hard tenancy: separate clusters, control planes or nodes when trust is low or rules demand it."]
+      - [NetworkPolicy, "Firewall rules for pods by label, namespace or IP. Start with default deny for a namespace, then allow only what is needed (and remember DNS). Only works if the network plugin enforces it."]
+      - ["Pod security (SCC, seccomp)", "Limits on what a container may do: run as non-root, no extra Linux capabilities, read-only filesystem, and a seccomp profile that blocks risky system calls. On OpenShift this is enforced by Security Context Constraints."]
+      - [Sandbox, "An extra-tight box around untrusted code (for example code written by an AI agent): no host access, no privilege, very limited network. Enforced by the platform, not by asking the model to behave."]
+      - [Policy engine, "A component that answers allow or deny from rules kept outside the application code (OPA/Rego, Cedar, a YAML policy). Used at the gateway, at admission, or before every agent tool call."]
+      - [Audit log, "A complete, long-kept record of who did what, why, to which data, and with what result. Different from tracing, which is sampled and kept short for performance work."]
+      - [Tamper-evident log, "Each audit record carries a hash of the previous one, so changing or deleting a record breaks the chain and is detected. Stronger still: write-once storage or a SIEM."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: user, label: "User / team", kind: person, at: [0, 0]}
+        - {id: idp, label: "Identity provider\n(OIDC, groups)", kind: platform, at: [1, 0]}
+        - {id: proj, label: "Project\n(RBAC, quota)", kind: platform, at: [2, 0]}
+        - {id: sbx, label: "Sandbox\n(SCC, seccomp)", kind: guard, at: [1, 1]}
+        - {id: agent, label: "Agent pod\n(own service account)", kind: app, at: [2, 1]}
+        - {id: gw, label: "Gateway policy\n(token + grants)", kind: guard, at: [3, 1]}
+        - {id: model, label: "Models, tools,\ndata", kind: model, at: [4, 1]}
+        - {id: audit, label: "Audit log\n(who, what, why)", kind: data, at: [2, 2]}
+      steps:
+        - [user, idp, "People log in with company SSO; their groups come along."]
+        - [idp, proj, "Groups get roles in their own project (RBAC); quotas cap what the project can use."]
+        - [proj, agent, "Workloads and agents run under their own service account, never as a person."]
+        - [sbx, agent, "The sandbox limits what code inside the pod can do; network policy limits where it can call (UC25)."]
+        - [agent, gw, "Every call carries the agent's token; the gateway and a tool policy check what it may use (UC26)."]
+        - [gw, model, "Only granted calls reach models, tools and data."]
+        - [agent, audit, "Every decision is written to a tamper-evident audit log (UC37)."]
+    landscape:
+      - category: "Human identity (SSO)"
+        rhoai: "OpenShift OAuth or direct external OIDC; RHOAI uses OpenShift users and groups"
+        oss: "Keycloak (Red Hat build of Keycloak), Dex"
+        cloud: "Microsoft Entra ID, Okta, AWS IAM Identity Center, Google Cloud Identity, Ping Identity"
+        pick: "Always federate to the company identity provider; manage access by groups, never by individual users."
+      - category: "Authorization and policy"
+        rhoai: "Kubernetes RBAC; RHOAI project roles and custom roles in the dashboard; OPA rules in Authorino (lab UC26)"
+        oss: "Open Policy Agent (Gatekeeper), Kyverno, Cedar, OpenFGA"
+        cloud: "AWS IAM and Amazon Verified Permissions, Azure RBAC, Google Cloud IAM"
+        pick: "RBAC for platform access; a policy engine where rules depend on attributes (path, data label, tenant)."
+      - category: "Workload and agent identity"
+        rhoai: "Service accounts with projected tokens; SPIFFE/SPIRE identity for OpenShell sandboxes (3.6)"
+        oss: "SPIFFE/SPIRE, cert-manager"
+        cloud: "EKS Pod Identity, Azure Workload Identity, GKE Workload Identity Federation, Microsoft Entra Agent ID, Amazon Bedrock AgentCore Identity, Auth0 for AI Agents"
+        pick: "Short-lived identities per workload or agent; delegated user tokens when the agent acts on a person's behalf."
+      - category: "API and model gateway access"
+        rhoai: "Connectivity Link (Kuadrant: AuthPolicy, rate limits) and MaaS API keys, tiers and tenants"
+        oss: "Kuadrant, Envoy Gateway, Kong, LiteLLM proxy"
+        cloud: "Azure API Management (AI gateway), Amazon API Gateway, Google Apigee, Cloudflare AI Gateway"
+        pick: "One gateway in front of all models so identity, quotas and logging are enforced in one place."
+      - category: "Network isolation"
+        rhoai: "NetworkPolicy on OVN-Kubernetes; default deny per namespace (labs UC25, UC26)"
+        oss: "Cilium, Calico, Istio (ambient mode)"
+        cloud: "VPC security groups (incl. for pods on EKS), Azure network security groups, Google Cloud VPC firewall rules"
+        pick: "Default deny inside the cluster plus an egress allowlist; a service mesh when you also need mTLS and identity-based rules."
+      - category: "Sandboxing untrusted code"
+        rhoai: "SCC + seccomp (Security Profiles Operator), OpenShell sandboxes, OpenShift sandboxed containers (Kata)"
+        oss: "gVisor, Kata Containers, Firecracker, Kubernetes agent-sandbox"
+        cloud: "E2B, Modal sandboxes, Daytona, Amazon Bedrock AgentCore Code Interpreter, Azure Container Apps dynamic sessions"
+        pick: "Hardened containers for trusted code; a VM-level sandbox (Kata, gVisor, Firecracker) for code an AI wrote."
+      - category: "Tenancy model"
+        rhoai: "Projects with RBAC, quotas, Kueue queues and MaaS tenants; separate clusters for hard isolation"
+        oss: "vCluster, Capsule, Kueue"
+        cloud: "One account, subscription or project per tenant (AWS Organizations, Azure subscriptions, Google Cloud projects); Red Hat Advanced Cluster Management for many clusters"
+        pick: "Namespaces for trusted internal teams; virtual or separate clusters for external customers and regulated data."
+      - category: "Audit and security monitoring"
+        rhoai: "Kubernetes API audit logs, model serving audit logging, OpenShift Logging + LokiStack (lab UC37)"
+        oss: "Loki, OpenSearch, Falco, OpenTelemetry"
+        cloud: "AWS CloudTrail, Azure Monitor activity logs, Google Cloud Audit Logs, Splunk, Datadog, Microsoft Sentinel"
+        pick: "Ship audit events to a store that the producers cannot edit, keep them as long as the regulator requires."
+    same_names: "A namespace is a project in OpenShift and RHOAI, a workspace in Databricks and Azure ML, and roughly a project in Google Cloud. A service account is a service principal or managed identity in Azure, an IAM role in AWS and a service account in Google Cloud. A RoleBinding is a role assignment in Azure and an IAM policy binding in Google Cloud. An SCC plays the part of Pod Security Admission in plain Kubernetes. An AuthPolicy in Kuadrant is an authorizer in Amazon API Gateway and a policy in Azure API Management."
+    read:
+      - [Administer, "Manage access to projects", "Kubernetes RBAC foundations"]
+      - [Administer, "Manage access to projects", "Why fine-grained RBAC matters"]
+      - [Administer, "Manage access to projects", "How custom roles work"]
+      - [Configure, "Configure platform components and access", "Set up user access and identity"]
+      - [Configure, "Control model access within a cluster with MaaS", "Set up MaaS multi-tenancy"]
+      - [Configure, "Control model access within a cluster with MaaS", "Configure external OIDC authentication for MaaS"]
+      - [Secure, "Authentication and authorization controls for your model endpoints", "Authentication and authorization controls for your model endpoints"]
+      - [Develop, "Build AI applications", "Run agents with OpenShell"]
+      - [Administer, "Manage OpenShell environments", "SPIFFE/SPIRE workload identity for OpenShell"]
+      - [Observe, "Observe and audit the platform", "View audit records"]
+    upstream:
+      - ["Kubernetes RBAC", "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"]
+      - ["Kubernetes multi-tenancy", "https://kubernetes.io/docs/concepts/security/multi-tenancy/"]
+      - ["Kubernetes NetworkPolicy", "https://kubernetes.io/docs/concepts/services-networking/network-policies/"]
+      - ["SPIFFE / SPIRE", "https://spiffe.io/docs/latest/"]
+      - ["Kuadrant (AuthPolicy)", "https://docs.kuadrant.io/"]
+      - ["Open Policy Agent", "https://www.openpolicyagent.org/docs/"]
+      - ["Security Profiles Operator", "https://github.com/kubernetes-sigs/security-profiles-operator"]
+    selfcheck_sources:
+      - ["OctogleHire: Kubernetes interview questions (what to listen for)", "https://www.octoglehire.com/interview-questions/kubernetes"]
+      - ["Cloud Soft Solutions: AI security interview questions", "https://cloudsoftsol.com/blog/ai-security-interview-questions"]
+      - ["Cloud Soft Solutions: Kubernetes for AI interview questions", "https://cloudsoftsol.com/blog/kubernetes-for-ai-interview-questions"]
+      - ["OWASP: AI Agent Security Cheat Sheet", "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html"]
+    selfcheck:
+      - level: Senior
+        q: "Design tenancy for a shared AI platform: ten internal teams, plus two external customers with regulated data. Shared cluster or separate clusters?"
+        a: |
+          Decide by **trust, compliance and blast radius**, not by habit.
+          - **Internal teams (soft tenancy)**: one project per team with group-based RBAC, ResourceQuota and LimitRange, default-deny NetworkPolicy, pod security (restricted SCC), Kueue queues for GPUs, per-team API keys and token quotas at the model gateway, cost labels.
+          - **External or regulated tenants (hard tenancy)**: separate clusters (or at least dedicated nodes and control planes), separate storage and keys, their own audit trail. A kernel bug or a mistaken ClusterRole must not expose another customer.
+          - **Shared pieces** stay central and are tenant-aware: identity provider, gateway, observability, GitOps.
+          - **Cost of hard tenancy**: more clusters to upgrade and run; manage them as a fleet (GitOps, Advanced Cluster Management).
+          A namespace on its own is never the security boundary.
+      - level: Senior
+        q: "You inherit clusters where many teams have cluster-admin. How do you get to least privilege without stopping work?"
+        a: |
+          A phased plan, not a big-bang revoke.
+          1. **Inventory**: who has which bindings; turn on API audit logs and find what each group really uses.
+          2. **Define personas**: platform admin, team admin, developer, viewer, automation. Map them to namespaced roles; keep cluster-admin for a tiny, break-glass group.
+          3. **Groups from SSO**, short-lived credentials, no shared kubeconfigs.
+          4. **Give self-service** for the things people used cluster-admin for (create namespaces from a template, request quota) so they don't need it.
+          5. **Migrate team by team** with announced windows, test with `oc auth can-i`, keep an exception process.
+          6. **Guard the result**: admission policy blocks new broad bindings; alert on use of break-glass accounts.
+      - level: Senior
+        q: "Which identity should an AI agent use when it calls company systems?"
+        a: |
+          - **Acting for a user** (read my email, my tickets): use **delegated** access, an OAuth token on behalf of that user, so the agent can never see more than the user could.
+          - **Acting on its own** (nightly job, alert handling): its **own workload identity** (service account, SPIFFE ID), scoped to that one job.
+          - **One identity per agent role**, not one shared key: in UC26 the research and code agents have separate service accounts, and the gateway gives research 200 and code 403 for the same model call.
+          - **Short-lived tokens**, minted at runtime; never put API keys in the prompt or the image (a prompt injection could print them).
+          - The **anti-pattern**: one powerful shared API key for every user and agent; any injection then becomes privilege escalation.
+      - level: Senior
+        q: "A customer's chatbot answer quoted another company's document. What happened, and how do you prove isolation afterwards?"
+        a: |
+          **Contain** first: disable the affected path, preserve logs, tell security and legal.
+          **Likely causes**: a shared vector index where the tenant filter was missing or optional; a cache keyed without tenant ID; a shared conversation memory; an admin tool with cross-tenant access.
+          **Fix**: tenant ID comes from the authenticated token, never from the request body; enforce the filter in the data layer (separate index or namespace per tenant, or row-level security); include tenant in every cache key.
+          **Prove it**: automated cross-tenant tests in CI (tenant A tries to reach B's data through every API), audit logs that show which tenant's data each answer used, a documented architecture, and an external penetration test.
+      - level: Senior
+        q: "How do you control network access for agent workloads, and what usually goes wrong?"
+        a: |
+          - **Default deny** both ingress and egress for the namespace, then allow only DNS, the model endpoint and the specific data services (UC25 and UC26).
+          - **Per role**: a code-running agent gets no egress at all; a research agent may reach the model and the knowledge base only.
+          - **Egress to the internet**: through an egress gateway or proxy with a host allowlist, not wide open.
+          Common failures:
+          - Forgetting **DNS**, so everything breaks after default deny.
+          - Allowing an external service by **IP** that later changes (UC25 pinned the remote model's IP at setup time); prefer FQDN-aware egress controls where available.
+          - A network plugin that **does not enforce** NetworkPolicy, so the YAML does nothing. Test from inside the pod.
+          - Forgetting the **cloud metadata** endpoint and the Kubernetes API; both must be blocked.
+      - level: Senior
+        q: "An agent can run code it writes. How do you sandbox it, and how do you know the sandbox holds?"
+        a: |
+          Treat the code as **hostile**, because a prompt injection can write it.
+          - **Container hardening**: non-root, all capabilities dropped, no privilege escalation, read-only root filesystem, seccomp profile that blocks mount, unshare, ptrace, bpf; no service account token (UC25's SCC).
+          - **Network**: no egress except what is required.
+          - **Stronger isolation** for untrusted code: a VM-level sandbox (Kata, gVisor, Firecracker), since containers share the host kernel.
+          - **Per-process rules** inside the pod (OpenShell: egress per binary, host and method; Landlock file rules; credentials swapped for placeholders).
+          - **Limits**: CPU, memory, time per run, and a fresh sandbox per task.
+          **Prove it**: a breakout test suite run inside the sandbox on every change (UC25: 21 escape attempts all blocked, the model call still allowed as a positive control).
+      - level: Senior
+        q: "Where do you enforce what tools an agent may use, and how do you handle human approval?"
+        a: |
+          **Never in the prompt.** The model proposes; deterministic code decides.
+          - **Before every tool call**, a policy check outside the model: is this tool allowed for this agent, are the arguments within limits (enum, regex, max length), is the data in scope? Default deny, fail closed on unknown tools (UC26's policy engine).
+          - **At the network and gateway layer** too, so a bypassed check in code still hits a second wall.
+          - **Approvals** for high-impact actions, bound to the exact action: actor, tool, target, parameters, expiry. If the parameters change, ask again. Avoid approval fatigue by only asking for truly risky actions.
+          - **Return denials to the model** as a clear message ("DENIED by policy: ...") so it can choose another path, and **log every decision**.
+      - level: Senior
+        q: "How do you handle secrets and credentials for AI workloads across clusters and clouds?"
+        a: |
+          - Kubernetes Secrets are only base64 encoded: add **encryption at rest**, tight RBAC (no list/get on secrets for apps or agents, as in UC26), and audit of reads.
+          - Keep the source of truth in a **vault or cloud secret manager**; sync with External Secrets Operator or the Secrets Store CSI driver.
+          - Prefer **workload identity** (cloud workload identity, SPIFFE) over stored keys, so there is nothing long-lived to steal.
+          - **Rotate** automatically and design apps to pick up new values without downtime.
+          - Keep secrets **out of Git, Helm values, images, logs and prompts**; redact them in audit and trace data.
+          - Have a **break-glass** process and know how to revoke fast.
+      - level: Senior
+        q: "What should an audit log for an AI agent record, and how is it different from tracing?"
+        a: |
+          It should answer four questions for every action (UC37):
+          1. **What** was done: action type, tool or model, parameters (redacted).
+          2. **Why**: the reason or plan step, and the policy that allowed it.
+          3. **Which data** was touched: resource, classification, record count.
+          4. **Outcome**: success, denied, blocked or error, plus side effects.
+          Add **who** (agent, service account, on behalf of which user, model version) and correlation IDs.
+          **Audit vs tracing**: traces are sampled, short-lived and for performance; audit is complete, kept for years and must be tamper-evident. Link them with a trace ID.
+          **Integrity**: a hash chain detects edits; ship to write-once storage or a SIEM so even an admin can't quietly change history. Redact secrets and personal data before writing.
+      - level: Senior
+        q: "An operations agent deleted several hundred customer records. Walk through your response and the controls that were missing."
+        a: |
+          **Respond**: stop the agent (revoke its identity, scale to zero), restore the data from backup, use the audit log to find exactly what ran, why, and on whose behalf; tell affected owners.
+          **Controls that were likely missing**:
+          - **Least privilege**: the agent could delete at all; it should have had read-only or narrowly scoped write access.
+          - **Allowlisted actions**: free-form commands instead of approved runbooks with argument limits.
+          - **Human approval** for destructive or bulk actions, and **dry-run** by default.
+          - **Rate and blast-radius limits**: a cap on records changed per run.
+          - **Idempotent, reversible** operations (soft delete).
+          - **Complete audit trail** and alerts on unusual volume.
+          Then add the incident as a test case, so the same path is blocked next time.
+    ucs: [uc25, uc26, uc37]
+
+ucs:
+  uc25:
+    title: "Kernel-level containment for agents"
+    day: 8
+    problem: "Let an agent run code without it being able to escape the container, read the host, gain privileges or call anywhere it was not allowed."
+    example: "A bank's analyst agent runs Python to crunch numbers; even if a poisoned document tricks it, the code cannot reach the internet or the cluster API."
+    flows:
+      - name: "Layers the admin puts around the agent"
+        nodes:
+          - {id: adm, label: "Cluster admin", kind: person, at: [0, 1]}
+          - {id: np, label: "NetworkPolicy\n(DNS + model only)", kind: guard, at: [1, 0]}
+          - {id: sec, label: "seccomp profile\n(Security Profiles Op.)", kind: guard, at: [1, 1]}
+          - {id: scc, label: "agent-sandbox SCC\n(non-root, no caps)", kind: guard, at: [1, 2]}
+          - {id: pod, label: "Agent sandbox pod\n(no SA token)", kind: app, at: [2, 1]}
+          - {id: llm, label: "Model endpoint", kind: model, at: [3, 1]}
+        steps:
+          - [adm, np, "Default deny for the namespace; allow only DNS and the model endpoints."]
+          - [adm, sec, "Install a hardened seccomp profile that blocks risky system calls."]
+          - [adm, scc, "Create the SCC: read-only root filesystem, all capabilities dropped; only the agent's service account may use it."]
+          - [np, pod, "Egress is limited to the allowed endpoints."]
+          - [sec, pod, "mount, unshare, ptrace, bpf and keyctl fail."]
+          - [scc, pod, "The pod must be admitted under this SCC, or creation fails loudly."]
+          - [pod, llm, "The only call that works: the model."]
+      - name: "Trying to break out"
+        nodes:
+          - {id: t, label: "breakout_tests.py\n(inside the pod)", kind: code, at: [0, 1]}
+          - {id: fs, label: "Host + kernel\n(write /etc, root, mount)", kind: guard, at: [1, 0]}
+          - {id: net, label: "Cluster + cloud\n(K8s API, metadata, web)", kind: guard, at: [1, 1]}
+          - {id: ok, label: "Model endpoint\n(positive control)", kind: model, at: [1, 2]}
+          - {id: res, label: "Result:\n21/21 as expected", kind: data, at: [2, 1]}
+        steps:
+          - [t, fs, "Try to write system files, read /etc/shadow, become root, mount, unshare, ptrace."]
+          - [t, net, "Try the Kubernetes API, the cloud metadata service, the internet by name and by IP."]
+          - [t, ok, "Call the model: this must still work."]
+          - [fs, res, "All blocked."]
+          - [net, res, "All blocked."]
+          - [ok, res, "Allowed."]
+    badges:
+      rhoai: ["OpenShell agent sandboxes (optional layer)"]
+      openshift: ["Security Context Constraints (custom agent-sandbox SCC)", "Security Profiles Operator (seccomp)", "NetworkPolicy"]
+      other: ["OpenShell CLI and Helm chart (per-binary egress, Landlock)"]
+      code: ["breakout_tests.py", "Sandbox Deployment and policies"]
+    result: "The pod was admitted under the agent-sandbox SCC, and all 21 breakout checks came out as expected: seccomp in filter mode, no capabilities, no service account token, and egress only to the model IP, which stayed reachable."
+    lesson: "Enforce containment outside the model and test it from inside the box. Keep a positive control (the model call) so you know the tests are not passing just because everything is broken."
+    gotcha: "The pod first failed with CreateContainerError: the Security Profiles Operator writes profiles to a flat path (operator/agent-hardened.json), not operator/<namespace>/..., so the SCC and pod had to point to the right path. Without the operator, some calls (ptrace, userfaultfd) are not blocked."
+    shots: [uc25-1.png, uc25-2.png]
+  uc26:
+    title: "Policy-driven access control for agents"
+    day: 8
+    problem: "Give every agent its own identity and let it use only the tools, data and APIs it was granted."
+    example: "In an HR assistant, the research agent may read policy documents but never salary files, and the code agent may compute but never call the network."
+    flows:
+      - name: "Three gates on one agent's calls"
+        nodes:
+          - {id: aud, label: "Audit log\n(allow / deny)", kind: data, at: [0, 0]}
+          - {id: ag, label: "Agent\n(research)", kind: app, at: [0, 1]}
+          - {id: pe, label: "Tool policy engine\n(default deny)", kind: guard, at: [1, 0]}
+          - {id: tool, label: "Tool\n(read_document)", kind: tool, at: [2, 0]}
+          - {id: gw, label: "Gateway AuthPolicy\n(token + OPA rules)", kind: guard, at: [1, 1]}
+          - {id: llm, label: "Model API", kind: model, at: [2, 1]}
+          - {id: np, label: "NetworkPolicy\n(per agent role)", kind: guard, at: [1, 2]}
+        steps:
+          - [ag, pe, "Before every tool call: is this tool, with these arguments, allowed for this agent?"]
+          - [pe, tool, "Allowed for a policy document; denied for salary or confidential files."]
+          - [pe, aud, "Every allow or deny is written down."]
+          - [ag, gw, "Model calls carry the agent's own service-account token."]
+          - [gw, llm, "Token and path grants checked: research 200, code agent 403, no token 401."]
+          - [ag, np, "Network reach depends on the agent's role label; the code agent gets none."]
+    badges:
+      rhoai: ["AI gateway route to the served model"]
+      openshift: ["ServiceAccounts (no auto-mounted tokens)", "RBAC Roles scoped to resource names", "NetworkPolicy", "Connectivity Link AuthPolicy (Authorino, OPA)", "HTTPRoute"]
+      other: []
+      code: ["agent-policy.yaml", "policy_engine.py + 16 tests", "Policy hook in the UC22 supervisor", "verify.sh"]
+    result: "16/16 policy tests passed and the RBAC matrix was all PASS. The tool policy ran live in the supervisor (the audit showed allows and a real deny: argument 'top_k' not permitted). At the gateway: research agent 200, code agent 403, no token 401, while the existing API-key route still worked."
+    lesson: "Layer the controls: in-process tool policy, Kubernetes RBAC, network policy and gateway policy, all keyed to the same per-agent identity. Any one can fail; together they hold."
+    gotcha: "Only one AuthPolicy is effective per route, so a second one on the existing model route would have broken its API-key policy. The agents got their own route; and Authorino sees the path before rewrite, so grants had to include the /agents/<model> prefix."
+    shots: [uc26-1.png, uc26-2.png]
+  uc37:
+    title: "Agent audit trails"
+    day: 10
+    problem: "Make every agent action answer four questions: what did it do, why, what data did it touch, and what was the outcome, in a log nobody can quietly change."
+    example: "A regulator asks a bank why its agent read a customer's file last March; the audit log shows the request, the policy that allowed it and the result."
+    flows:
+      - name: "One audited agent action"
+        nodes:
+          - {id: ag, label: "Agent\n(UC22 supervisor)", kind: app, at: [0, 1]}
+          - {id: red, label: "Redaction\n(tokens, keys, PII)", kind: guard, at: [1, 0]}
+          - {id: lg, label: "AuditLogger\n(what, why, data, outcome)", kind: code, at: [1, 1]}
+          - {id: tr, label: "trace_id\n(link to Tempo)", kind: data, at: [1, 2]}
+          - {id: ch, label: "Hash chain\n(seq, prev_hash)", kind: code, at: [2, 1]}
+          - {id: out, label: "Pod log → Loki\n(kept 365 days)", kind: platform, at: [3, 1]}
+          - {id: rep, label: "audit_report.py\n(per session)", kind: code, at: [3, 0]}
+        steps:
+          - [ag, lg, "Each request, model call, tool call, retrieval and policy decision becomes an audit event."]
+          - [lg, red, "Secrets and personal data are masked before anything is written."]
+          - [lg, tr, "The trace ID links the event to the performance trace."]
+          - [lg, ch, "Each event carries the hash of the one before."]
+          - [ch, out, "Written as JSON lines to stdout; the platform ships them."]
+          - [out, rep, "The report answers the 4 questions per session and checks the chain."]
+      - name: "Tamper test"
+        nodes:
+          - {id: log, label: "Audit log", kind: data, at: [0, 0]}
+          - {id: ed, label: "Someone edits\nevent 5", kind: person, at: [1, 0]}
+          - {id: rp, label: "audit_report.py", kind: code, at: [2, 0]}
+          - {id: bad, label: "TAMPERED:\nseq 5 hash mismatch", kind: guard, at: [3, 0]}
+        steps:
+          - [log, rp, "Original log: chain intact."]
+          - [log, ed, "Change one outcome from success to denied in a copy."]
+          - [ed, rp, "Check the copy again."]
+          - [rp, bad, "The changed event no longer matches its hash."]
+    badges:
+      rhoai: []
+      openshift: ["Job (in-cluster demo)", "OpenShift Logging + LokiStack (optional)", "ClusterLogForwarder (audit pipeline to a SIEM)"]
+      other: []
+      code: ["audit library (schema, logger, redaction, hash chain)", "demo_pipeline.py", "audit_report.py"]
+    result: "Locally and as an in-cluster Job, the per-session report answered what, why, data and outcome (success 17, denied 1, blocked 2) with the chain intact; a tampered copy was flagged \"seq 5: content hash mismatch\". The real supervisor's policy log showed UC26 allow and deny decisions."
+    lesson: "Audit is not tracing: it must be complete, long-kept and tamper-evident. Agents just write structured events to stdout; the platform collects and protects them."
+    gotcha: "A hash chain detects tampering but cannot prevent it: someone who can rewrite the whole file can rebuild the chain. Ship events to write-once storage or a SIEM and anchor the chain heads."
+    shots: [uc37-1.png]

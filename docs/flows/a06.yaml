@@ -1,0 +1,295 @@
+# Area 6: Data and ML pipelines. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a06:
+    num: 6
+    title: "Data and ML pipelines"
+    tagline: "Turn one-off notebooks and scripts into repeatable, tracked runs that prepare data, train, check and promote."
+    learn:
+      - "How a pipeline (a DAG of container steps) makes data and model work repeatable, with artifacts and lineage for every run."
+      - "Where experiment tracking, a model registry, a feature store and a data catalog fit, and what each one prevents."
+      - "How to build a safe retraining loop: triggers, held-out evaluation, a promotion gate and rollback."
+    concepts:
+      - [Pipeline / DAG, "A workflow cut into steps with clear inputs and outputs, run in order of their dependencies (a directed acyclic graph). Each step usually runs as its own container."]
+      - [KFP / DSPA, "Kubeflow Pipelines: write steps as Python functions, compile to a pipeline file, run on Kubernetes. In OpenShift AI a DataSciencePipelinesApplication (DSPA) is one project's pipeline server."]
+      - [Artifact, "A file a step produces and the next step reads (a dataset, chunks, a model, a report). Stored in object storage and tracked by the pipeline server."]
+      - [Lineage, "The record of which data, code, parameters and earlier steps produced an artifact or model. Lets you answer \"where did this come from?\" months later."]
+      - [Step caching, "Skipping a step when its inputs are the same as in an earlier run and reusing the old output. Saves time, but gives stale results if the input changed without the parameters changing."]
+      - [Scheduling and triggers, "Starting runs on a timetable (cron), on an event (new data arrived) or on a signal (drift, feedback)."]
+      - [Experiment tracking, "Logging the parameters, metrics and files of every training or tuning run so runs can be compared and repeated (MLflow, Weights & Biases)."]
+      - [Model registry, "The system of record for model versions: where each came from, how it scored, who approved it and which one is in production. Promotion and rollback are pointer changes."]
+      - [Feature store, "One definition of each feature, served from an offline store (history, for training) and an online store (fast lookups, for serving), so training and serving compute features the same way (Feast)."]
+      - [Training-serving skew, "When a feature is computed one way for training and another way in production. The model looks good offline and fails live."]
+      - [Point-in-time correctness, "When building training data, only use feature values that were known at the time of each event, so the model never learns from the future."]
+      - [Data catalog / registry, "A searchable list of datasets and indexes with owner, purpose, schema, license, maturity and classification, so people and agents find the right data."]
+      - [Continuous training, "Retraining automatically when new data, a schedule or a quality signal says so, and promoting the new version only if it beats the current one."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: src, label: "Data sources\n(docs, tables, events)", kind: data, at: [0, 1]}
+        - {id: pipe, label: "Pipeline run\n(DAG of steps)", kind: platform, at: [1, 1]}
+        - {id: cat, label: "Data catalog\n(data registry)", kind: data, at: [1, 0]}
+        - {id: feat, label: "Features / indexes\n(feature store, vector DB)", kind: data, at: [2, 0]}
+        - {id: art, label: "Artifacts, metrics,\nlineage", kind: data, at: [1, 2]}
+        - {id: reg, label: "Model registry\n(versions, approvals)", kind: data, at: [2, 1]}
+        - {id: serve, label: "Serving", kind: platform, at: [3, 1]}
+        - {id: mon, label: "Monitoring +\nuser feedback", kind: tool, at: [3, 2]}
+      steps:
+        - [src, pipe, "A schedule or an event starts a pipeline run."]
+        - [pipe, feat, "Steps clean the data and turn it into features or indexed passages (UC15)."]
+        - [pipe, cat, "Datasets and indexes are registered with owner, maturity and access rules (UC20)."]
+        - [pipe, art, "Every step saves its outputs and metrics; the run links data, code and parameters."]
+        - [pipe, reg, "Training ends by registering a candidate, not by deploying it."]
+        - [reg, serve, "An approved version is promoted and served."]
+        - [serve, mon, "Quality, drift and user feedback are watched."]
+        - [mon, pipe, "Feedback triggers a retraining run; the result is promoted only if it beats the current version (UC18)."]
+    landscape:
+      - category: "Pipeline orchestration"
+        rhoai: "Data Science Pipelines (Kubeflow Pipelines v2, one DSPA per project), Elyra visual editor in JupyterLab"
+        oss: "Kubeflow Pipelines, Argo Workflows, Apache Airflow, ZenML, Flyte, Prefect, Dagster, Metaflow"
+        cloud: "Amazon SageMaker Pipelines, Azure Machine Learning pipelines, Vertex AI Pipelines, Databricks Lakeflow Jobs, Amazon MWAA, Google Cloud Composer"
+        pick: "KFP when steps are ML containers on Kubernetes; Airflow when the work is mostly data jobs across many systems; a framework like ZenML to stay portable across orchestrators."
+      - category: "Experiment tracking"
+        rhoai: "MLflow (experiments and automatic tracking of pipeline runs)"
+        oss: "MLflow, Aim"
+        cloud: "Managed MLflow in SageMaker AI and Databricks, Azure Machine Learning (MLflow-compatible), Vertex AI Experiments, Weights & Biases, Comet"
+        pick: "Pick one tracker for all teams; MLflow is the common open default."
+      - category: "Model registry"
+        rhoai: "Model registry and model catalog"
+        oss: "Kubeflow Model Registry, MLflow Model Registry"
+        cloud: "SageMaker Model Registry, Azure Machine Learning registries, Vertex AI Model Registry, Databricks Unity Catalog (models)"
+        pick: "Make the registry the only path to production; promotion by alias or stage, with approvals recorded."
+      - category: "Feature store"
+        rhoai: "Feature Store (based on Feast)"
+        oss: "Feast, Hopsworks"
+        cloud: "SageMaker Feature Store, Vertex AI Feature Store, Databricks feature engineering in Unity Catalog, Azure Machine Learning managed feature store, Snowflake Feature Store, Tecton"
+        pick: "Worth it with shared features, online serving or many models; overkill for one batch model reading one table."
+      - category: "Data catalog and registry"
+        rhoai: "Data Registry (3.6 Technical Preview, off by default in the DataScienceCluster)"
+        oss: "DataHub, OpenMetadata, Unity Catalog (open source), Apache Atlas"
+        cloud: "Databricks Unity Catalog, Snowflake Horizon Catalog, Microsoft Purview, Google Dataplex Universal Catalog, AWS Glue Data Catalog, Amazon SageMaker Catalog, Collibra, Alation"
+        pick: "The catalog must enforce access, not just describe it; connect it to lineage so you can see who uses what."
+      - category: "Data versioning and lineage"
+        rhoai: "Pipeline artifacts and run metadata in the DSPA (object storage + database)"
+        oss: "DVC, lakeFS, Delta Lake, Apache Iceberg, OpenLineage with Marquez"
+        cloud: "Table snapshots and time travel in Databricks, Snowflake and BigQuery; lineage in Unity Catalog, Dataplex and Purview"
+        pick: "Pin an immutable data snapshot for every training run; never train on \"latest\"."
+      - category: "Large-scale data processing"
+        rhoai: "Kubeflow Spark Operator, Ray (KubeRay)"
+        oss: "Apache Spark, Ray Data"
+        cloud: "Amazon EMR, Google Dataproc, Azure Databricks / Databricks, Snowflake Snowpark"
+        pick: "Spark for table-shaped data at scale; Ray when steps are Python and GPU-heavy (embedding, parsing)."
+    same_names: "A pipeline server is a DSPA in OpenShift AI, a Kubeflow Pipelines instance upstream, a SageMaker or Vertex AI pipeline in the clouds and a Lakeflow job in Databricks. A step is a component in KFP, a task in Airflow and a step in ZenML. A model's production label is a stage or alias in MLflow (\"champion\"), a version alias in Vertex AI, and an approval status in SageMaker. A feature definition is a FeatureView in Feast and a feature table in Databricks. A data catalog entry is an asset in DataHub and a table or volume in Unity Catalog."
+    read:
+      - [Develop, "Develop models from experiment to production", "Standardize and automate ML workflows with pipelines"]
+      - [Develop, "Develop models from experiment to production", "Execute, schedule, and track reproducible pipeline runs"]
+      - [Develop, "Develop models from experiment to production", "Track pipeline runs automatically with MLflow"]
+      - [Develop, "Develop models from experiment to production", "Track machine learning experiments with MLflow"]
+      - [Develop, "Develop models from experiment to production", "Troubleshoot pipeline execution issues"]
+      - [Develop, "Prepare and manage data", "Manage machine learning features"]
+      - [Develop, "Register, version, govern, and discover models", "Model registry"]
+      - [Develop, "Register, version, govern, and discover models", "Govern the model lifecycle"]
+      - [Administer, "Manage model registries and model catalog sources", "Set up model registries"]
+      - [Reference, "Find configuration and API details", "Feature Store configuration reference"]
+    upstream:
+      - ["Kubeflow Pipelines", "https://www.kubeflow.org/docs/components/pipelines/"]
+      - ["ZenML", "https://docs.zenml.io/"]
+      - ["MLflow", "https://mlflow.org/docs/latest/"]
+      - ["Feast", "https://docs.feast.dev/"]
+      - ["Kubeflow Model Registry", "https://www.kubeflow.org/docs/components/model-registry/overview/"]
+    selfcheck_sources:
+      - ["Roasted.cv: Senior MLOps engineer interview questions", "https://roasted.cv/interview/mlops-engineer/senior"]
+      - ["Grokking the ML Interview: MLOps and production", "https://grokkingml.com/mlops-production.html"]
+      - ["DEV Community: MLOps interview questions for DevOps and platform engineers", "https://dev.to/devopsinterview_cloud/mlops-interview-questions-for-devops-and-platform-engineers-43nl"]
+      - ["Cloud Soft Solutions: MLOps and LLMOps interview questions", "https://cloudsoftsol.com/blog/mlops-interview-questions/"]
+    selfcheck:
+      - level: Senior
+        q: "Design a weekly retraining pipeline for a fraud model. Walk through the steps and the safety checks."
+        a: |
+          1. **Extract** a pinned data snapshot; build training data with **point-in-time** feature joins (no values from after each transaction).
+          2. **Validate data**: schema, null rates, volume and distribution checks; stop the run if they fail.
+          3. **Train** with tracked parameters, code commit and image digest.
+          4. **Evaluate** against the current production model on a fixed holdout plus a recent window, overall and **per segment** (region, customer type), with cost-weighted metrics.
+          5. **Register** the candidate with its lineage and scores. Never deploy straight from the pipeline.
+          6. **Release**: shadow, then canary, with automatic rollback; a person approves big changes.
+          7. **Monitor** and feed results into the next run.
+          Fraud labels arrive weeks late, so the newest data has incomplete labels: account for that window.
+      - level: Senior
+        q: "An auditor asks which data, code and settings produced the model that made a decision 6 months ago. What must your platform record to answer in minutes?"
+        a: |
+          For every run: the **data snapshot ID** (table version, DVC hash or object version), **code commit**, **container image digest**, locked dependencies, **parameters and seed**, metrics, and the IDs of input and output artifacts.
+          The registry version links to that run; serving logs the **model version with every prediction**.
+          Then the chain is: prediction → model version → run → data snapshot + code + parameters. Pipelines give this almost for free because every step's inputs and outputs are tracked artifacts. A notebook on a laptop cannot. Keep the lineage metadata even when you delete old large artifacts.
+      - level: Senior
+        q: "A model is great offline and poor in production from day one. What do you suspect, and how does a feature store help?"
+        a: |
+          Most likely **training-serving skew**: the features are computed differently in the training job and in the live service (different time windows, time zones, null defaults, rounding), or training leaked future data.
+          Check by logging the feature values actually served and comparing them with the training data for the same entities.
+          A **feature store** fixes the cause: one feature definition, an offline store for training (with point-in-time joins) and an online store for serving, both filled from that same definition.
+          It is worth it with shared features, real-time serving or many models; for one batch model reading one table, a shared feature library is enough.
+      - level: Senior
+        q: "When should a model be retrained: on a schedule, on drift, or on performance drops?"
+        a: |
+          Combine them:
+          - A **schedule** as the baseline when data changes steadily.
+          - **Drift alerts** (input or prediction distributions) as an early signal, because labels often arrive late. Treat drift as a reason to investigate, not an automatic retrain: retraining on broken upstream data makes things worse.
+          - **Performance drops** on labelled data as the strongest signal.
+          Every retrained model goes through the **same gate** (beat the current model on holdout and segments), and is never deployed blindly. Watch for feedback loops: if the model's own decisions shape the next labels, keep some holdout or exploration traffic.
+      - level: Senior
+        q: "A pipeline served a model trained on yesterday's data even though today's source data was corrected. How did that happen and how do you prevent it?"
+        a: |
+          **Step caching**: the pipeline saw the same step inputs (same table name, same parameters) and reused the cached output. The data changed but the cache key did not.
+          Prevent it:
+          - Put the **data version** (snapshot ID or content hash) into the step inputs, so new data means a new cache key.
+          - Turn caching off for steps that read from outside sources (UC15's fetch step has caching disabled for exactly this reason).
+          - Make steps **idempotent**: a retried step writes to a run-specific location and does not register a model twice.
+          - Record the data version in the run so stale runs are visible.
+      - level: Senior
+        q: "How do you promote and roll back models with a registry, and how do you stop two pipelines from overwriting each other's promotion?"
+        a: |
+          - Versions are **immutable**. Production points at a version by an **alias or stage** ("champion"). Promotion and rollback are pointer changes, with who and why recorded.
+          - Rollback is fast only if the previous version is still deployable (ideally warm) and features changed in a backward-compatible way (add new features next to old ones).
+          - **Race**: two release pipelines moving the alias at once can lose an update. Use a compare-and-set (move only if the alias still points at the version you checked), a lock, or a single promotion service/GitOps pull request so changes are serialised and reviewed.
+          - Also check serving actually picked up the new version: alias and running pods can disagree.
+      - level: Senior
+        q: "Kubeflow Pipelines, Airflow or ZenML: how do you choose an orchestrator?"
+        a: |
+          - **Kubeflow Pipelines / Data Science Pipelines**: steps are containers on Kubernetes, typed artifacts, caching, GPU steps, run history in the platform UI. Good for ML training and data prep that already lives on Kubernetes.
+          - **Airflow**: mature scheduler for data jobs across many systems (warehouses, APIs) with many integrations; weaker native artifact tracking for ML.
+          - **ZenML** (UC18), Flyte, Metaflow: ML-focused frameworks that track artifacts and can run on several back-ends, so code moves between laptop, KFP and clouds.
+          - Managed (SageMaker, Vertex AI, Azure ML pipelines) when you are committed to one cloud.
+          Decide by where the compute runs, who operates it, lineage needs and team skills. Many companies use Airflow for data and KFP for ML.
+      - level: Senior
+        q: "What should a data catalog or data registry record, and how do you stop people or agents from using the wrong data?"
+        a: |
+          Record per asset: owner, purpose, schema, format, location, license, **maturity** (experimental to production), **classification** (public to confidential), freshness, lineage (produced by which pipeline) and how to get access.
+          But metadata is **not enforcement**. In UC20 the discovery agent called an Internal-classified corpus fine for a customer-facing chatbot. So:
+          - Enforce access in the storage and query layers (permissions, row and column policies), driven by the catalog's classification.
+          - Use the catalog for discovery and approvals, and audit who read what.
+          - Validate required metadata at registration, and keep it current with lineage from pipelines, not by hand.
+      - level: Senior
+        q: "You build a self-improving loop where user feedback retunes the system automatically. What can go wrong and how do you keep it honest?"
+        a: |
+          - **Leakage**: tuning and testing on the same questions makes every change look good. UC18 splits them: feedback from even-numbered questions, evaluation on odd-numbered ones.
+          - **Noisy or biased feedback**: few users vote, clicks follow position; weight and clean it.
+          - **Feedback loops**: the system shapes what users see and so what they click; keep a fixed evaluation set that the loop never touches.
+          - **Overfitting to the metric**: also check segments and real answers, not just one score.
+          - **A strict gate**: promote only if the gain is above a threshold and nothing important got worse. Refusing to promote is a normal, good outcome (UC18 refused when the baseline was already the AutoRAG winner).
+          - Keep every decision and artifact tracked so a bad promotion can be traced and rolled back.
+      - level: Senior
+        q: "How do you run pipelines for many teams on a shared Kubernetes platform?"
+        a: |
+          - **Isolation**: a pipeline server per project or team (a DSPA per data science project), with its own storage bucket, database and RBAC.
+          - **Production storage**: external S3 or ODF and a managed database, not the demo MinIO and MariaDB; back them up, because they hold run history and lineage.
+          - **Secrets** come from Kubernetes Secrets or a vault, mounted into steps; never in pipeline parameters (they are stored and shown in the UI).
+          - **Resources**: requests and limits per step, quotas and fair sharing (Kueue) for GPU steps, cleanup of old runs and artifacts.
+          - **Operations**: alerts on failed or stuck runs, retries with limits, backfills on a separate queue, and pipeline definitions in git deployed through CI so changes are reviewed.
+    ucs: [uc15pipe, uc18, uc20]
+
+ucs:
+  uc15pipe:
+    uc: 15
+    title: "RAG ingestion as a Kubeflow pipeline"
+    day: 5
+    problem: "Load, convert, cut and index company documents as a repeatable pipeline instead of a laptop script."
+    example: "A bank re-indexes its policy library every night so the HR assistant never quotes an old version, and can show which run built today's index."
+    flows:
+      - name: "From Python to a run on the pipeline server"
+        nodes:
+          - {id: py, label: "ingest_pipeline.py\n(@dsl.component)", kind: code, at: [0, 0]}
+          - {id: yml, label: "Compiled\npipeline YAML", kind: data, at: [1, 0]}
+          - {id: dspa, label: "Pipeline server\n(DSPA)", kind: platform, at: [2, 0]}
+          - {id: run, label: "Run\n(one pod per step)", kind: platform, at: [3, 0]}
+          - {id: store, label: "MinIO (artifacts)\nMariaDB (run records)", kind: data, at: [2, 1]}
+        steps:
+          - [py, yml, "Compile the Python steps into a pipeline definition."]
+          - [yml, dspa, "Upload it to the pipeline server (as uc15-rag-ingest-livetest)."]
+          - [dspa, run, "Start a run with parameters: git URL, chunk size, docling on or off."]
+          - [dspa, store, "Artifacts go to object storage; runs and lineage go to the database."]
+      - name: "The steps of one run"
+        nodes:
+          - {id: f, label: "fetch_corpus\n(git clone, no cache)", kind: code, at: [0, 1]}
+          - {id: d, label: "convert_pdfs\n(docling)", kind: tool, at: [1, 2]}
+          - {id: c, label: "chunk_corpus\n(by heading)", kind: code, at: [2, 1]}
+          - {id: e, label: "embed_and_index", kind: code, at: [3, 1]}
+          - {id: m, label: "Embedding model\n(granite-embedding)", kind: model, at: [3, 0]}
+          - {id: pg, label: "pgvector", kind: data, at: [4, 1]}
+        steps:
+          - [f, d, "If use_docling is on, PDFs are converted to Markdown."]
+          - [d, c, "The converted corpus is passed on as an artifact."]
+          - [f, c, "Otherwise the Markdown files go straight to chunking."]
+          - [c, e, "The chunks artifact goes to the embedding step (4 GB, 2 CPU limits)."]
+          - [e, m, "Each chunk is turned into 768 numbers."]
+          - [e, pg, "Chunks and vectors are written; the database password comes from a Kubernetes Secret."]
+    badges:
+      rhoai: ["Data Science Pipelines (KFP v2)", "DataSciencePipelinesApplication", "Pipelines tab in the dashboard", "Model serving (embedding model)"]
+      openshift: ["MinIO + MariaDB pods (lab grade)", "Secret mounted as env", "NetworkPolicy to pipeline storage"]
+      other: ["docling", "pgvector"]
+      code: ["ingest_pipeline.py (4 components, condition)", "ingest.py (same logic for laptop runs)"]
+    result: "Pipeline server Ready with all components; the compiled pipeline was uploaded and shows in the dashboard. The 103-passage index was built by the laptop ingest using the same chunking and embedder, because the pipeline clones from a git URL that was not pushed."
+    lesson: "Each step is a container with typed inputs and outputs. That gives retries, caching, stored artifacts and a record of every run, which a laptop script does not."
+    gotcha: "The fetch step has caching turned off on purpose: with caching, a run would reuse old documents after they changed, because the parameters (git URL) look the same. Also: the lab server skips the ScheduledWorkflow controller, so it has no recurring runs."
+    shots: [uc15-2.png]
+  uc18:
+    title: "Self-improving RAG with ZenML"
+    day: 5
+    problem: "Use user feedback to retune retrieval automatically, and promote a new setup only when it measurably beats the current one."
+    example: "A support assistant learns from which sources users click, and each week ships a better search setup only if held-out tests prove it."
+    flows:
+      - name: "The retraining loop"
+        nodes:
+          - {id: app, label: "RAG app\n(users vote, click)", kind: app, at: [0, 0]}
+          - {id: fb, label: "Feedback log\n(query, click, thumbs)", kind: data, at: [0, 1]}
+          - {id: ld, label: "load_feedback", kind: code, at: [1, 1]}
+          - {id: tn, label: "tune_retrieval\n(weights, top_k, boosts)", kind: code, at: [2, 1]}
+          - {id: ev, label: "evaluate_patterns\n(held-out questions)", kind: code, at: [3, 1]}
+          - {id: gt, label: "Promote?\n(gain ≥ min_gain)", kind: guard, at: [4, 1]}
+          - {id: nw, label: "promoted_pattern.json", kind: data, at: [4, 0]}
+          - {id: zn, label: "ZenML server\n(runs, artifacts)", kind: platform, at: [2, 2.2]}
+        steps:
+          - [app, fb, "Each answer logs the query, sources shown, source clicked and thumbs up or down."]
+          - [fb, ld, "The pipeline loads the feedback (64 events in the test)."]
+          - [ld, tn, "Grid-search hybrid weight and top_k; boost documents users click, lower ones they skip."]
+          - [tn, ev, "Score the candidate and the current setup on questions the tuning never saw."]
+          - [ev, gt, "Compare recall and MRR."]
+          - [gt, nw, "Only if the gain is big enough is the new setup written."]
+          - [tn, zn, "Every step, artifact and decision is recorded in ZenML."]
+    badges:
+      rhoai: []
+      openshift: ["ZenML server via Helm (restricted-v2)", "Route", "CronJob for weekly runs (not run)"]
+      other: ["ZenML"]
+      code: ["self_improving_pipeline.py (4 steps)", "simulate_feedback.py", "Promotion gate"]
+    result: "From a naive start the pipeline promoted a tuned setup (held-out recall 0.94, MRR 0.91). Re-run with the UC16 AutoRAG winner as baseline, it correctly refused to promote."
+    lesson: "Automatic retraining is only safe with an automatic gate on honest held-out data. A refusal to promote is the gate working, not a failure."
+    gotcha: "Without a ZenML server login the pipeline failed (the local store needs zenml[local]); the browser login is interactive. Long laptop runs died when the port-forward dropped."
+    shots: [uc18-1.png, uc18-2.png]
+  uc20:
+    title: "Data Registry: register and discover data"
+    day: 6
+    problem: "Catalogue the data built in earlier labs so people and agents can find the right asset and know whether and how they may use it."
+    example: "A developer building a customer chatbot asks which policy data is approved for production and how to get access, and gets the corpus, not the confidential feedback log."
+    flows:
+      - name: "Register, then discover"
+        nodes:
+          - {id: a, label: "assets.yaml\n8 assets", kind: data, at: [0, 1]}
+          - {id: r, label: "register_assets.py\n(validate metadata)", kind: code, at: [1, 1]}
+          - {id: reg, label: "Data registry\n(local backend)", kind: data, at: [2, 1]}
+          - {id: h, label: "Engineer\n(search)", kind: person, at: [3, 0]}
+          - {id: ag, label: "Discovery agent\n(tool calling)", kind: app, at: [3, 2]}
+          - {id: llm, label: "Chat model", kind: model, at: [4, 2]}
+        steps:
+          - [a, r, "Each asset has purpose, schema, format, license, maturity, owner and classification."]
+          - [r, reg, "Assets missing required fields are rejected; the rest are registered."]
+          - [h, reg, "Search \"policy retrieval\" with maturity production or better: corpus and pgvector index come back."]
+          - [ag, llm, "The model decides which registry searches to run."]
+          - [ag, reg, "Search and show tools return assets with owner and access steps."]
+          - [llm, ag, "Recommendation with access instructions (the experimental feedback log is filtered out)."]
+    badges:
+      rhoai: []
+      openshift: []
+      other: []
+      code: ["assets.yaml (metadata model)", "register_assets.py", "discover.py", "agent_discover.py", "registry_client.py (REST, for 3.6)"]
+    result: "8 assets registered; human search returned the policy corpus and the pgvector index; the agent recommended the policy corpus with access instructions."
+    lesson: "Good metadata (maturity, classification, owner, access) lets people and agents pick the right data. But a label is not enforcement: access must be enforced where the data lives."
+    gotcha: "The agent called an Internal-classified corpus fine for a customer-facing bot, and it excluded the feedback log only through the maturity filter. The lab ran on RHOAI 3.5.6, which has no Data Registry (3.6 adds it as Technical Preview, off by default), so the lab uses a local backend with the same metadata model."
+    shots: []

@@ -1,0 +1,357 @@
+# Area 11: Observability and operations. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a11:
+    num: 11
+    title: "Observability and operations"
+    tagline: "See what your AI stack is doing, what it costs and when it breaks, and keep it running through upgrades."
+    learn:
+      - "Which numbers matter for LLM serving (time to first token, tokens per second, queue depth, KV-cache use, GPU use) and how to turn them into SLOs and alerts."
+      - "How to follow one request through agents, tools and models with OpenTelemetry traces, and find where the time goes."
+      - "How to work out what AI costs per model, team and request, and how to run the platform day to day: upgrades, capacity and incidents."
+    concepts:
+      - ["Metrics, logs, traces", "The three kinds of signal. Metrics: numbers over time (requests per second, latency). Logs: text events. Traces: the path of one request through every service, with timings."]
+      - [OpenTelemetry, "The open standard and SDKs for producing metrics, logs and traces, plus a Collector that receives, processes and forwards them. Write instrumentation once, send it to any backend."]
+      - [Prometheus, "Collects metrics by pulling ('scraping') a /metrics page from each service every few seconds and stores them as time series you query with PromQL."]
+      - [Recording rule, "A PromQL query that Prometheus runs every minute and saves as a new metric, such as cost per 1K tokens. Makes dashboards and alerts fast and consistent."]
+      - [TTFT, "Time to first token: how long the user waits before the answer starts. Grows with queueing, prompt length (prefill) and load. What chat users feel most."]
+      - [Inter-token latency, "The gap between later tokens (also time per output token). Sets how fast the answer streams. Tokens per second is the throughput view of the same thing."]
+      - [KV cache, "GPU memory where the server keeps the attention state of running requests. When it is nearly full, new requests queue or old ones are paused, and latency jumps."]
+      - [Queue depth, "Requests waiting for a slot on the model server. Rising queue depth is the earliest sign of overload, and a good autoscaling signal."]
+      - [Span and trace, "A span is one timed step (an LLM call, a tool call). Spans share a trace ID and parent IDs, so one request becomes a tree you can read."]
+      - [Span metrics, "Rate, errors and duration computed from spans, broken down by agent, tool or model. Turns traces into dashboard numbers."]
+      - [SLO and error budget, "A target like '95% of requests start answering within 2 s'. The error budget is the failure you can afford (here 5%); spend it on releases, stop when it runs out."]
+      - [Burn-rate alert, "Alert on how fast the error budget is being used up, over a short and a long window, instead of on every single spike. Fewer false pages."]
+      - [Chargeback / showback, "Assigning AI cost to the teams or products that caused it. Showback reports it; chargeback actually bills it."]
+      - [Tail sampling, "Deciding which traces to keep after the request finishes: keep all errors and slow ones plus a small share of the rest. Head sampling decides at the start and drops most errors."]
+    big_picture:
+      name: "Signals from the AI stack to people"
+      nodes:
+        - {id: app, label: "Apps + agents\n(OTel SDK)", kind: app, at: [0, 0]}
+        - {id: vllm, label: "Model servers\n(vLLM /metrics)", kind: model, at: [0, 1]}
+        - {id: gpu, label: "GPUs\n(DCGM exporter)", kind: platform, at: [0, 2]}
+        - {id: col, label: "OTel Collector", kind: platform, at: [1, 0]}
+        - {id: tempo, label: "Trace store\n(Tempo)", kind: data, at: [2, 0]}
+        - {id: prom, label: "Prometheus /\nThanos", kind: data, at: [1.5, 1.5]}
+        - {id: rules, label: "SLO + cost rules,\nalerts", kind: code, at: [2.5, 1.5]}
+        - {id: ops, label: "Dashboards, on-call,\nfinance", kind: person, at: [3.5, 0.75]}
+      steps:
+        - [app, col, "Apps and agents send spans over OTLP (UC36)."]
+        - [col, tempo, "The Collector batches spans and stores them in Tempo."]
+        - [col, prom, "It also turns spans into rate, error and duration metrics."]
+        - [vllm, prom, "Prometheus scrapes TTFT, tokens, queue depth and KV cache (UC13)."]
+        - [gpu, prom, "GPU use and memory come from DCGM (UC12, UC13)."]
+        - [prom, rules, "Rules compute p95 latency, cost per 1K tokens and idle GPU spend."]
+        - [rules, ops, "Dashboards show it; alerts page on-call; reports go to finance."]
+        - [tempo, ops, "Engineers open a trace to see where one slow request spent its time."]
+    landscape:
+      - category: "Metrics store"
+        rhoai: "Managed observability (Cluster Observability Operator MonitoringStack, Thanos); OpenShift user-workload monitoring"
+        oss: "Prometheus, Thanos, Grafana Mimir, VictoriaMetrics"
+        cloud: "Amazon Managed Service for Prometheus, Azure Monitor managed Prometheus, Google Cloud Managed Service for Prometheus, Grafana Cloud, Datadog"
+        pick: "Prometheus-compatible everywhere; managed when you do not want to run long-term storage yourself."
+      - category: "Dashboards"
+        rhoai: "Perses (managed stack) and the RHOAI Observe & monitor dashboard; labs add Grafana"
+        oss: "Grafana, Perses"
+        cloud: "Grafana Cloud, Amazon Managed Grafana, Azure Managed Grafana, Datadog dashboards"
+        pick: "Keep dashboards as code in git (UC12/UC13 ship them as ConfigMaps)."
+      - category: "Tracing"
+        rhoai: "Red Hat build of OpenTelemetry + Tempo (managed in 3.6, or TempoMonolithic in UC36)"
+        oss: "OpenTelemetry Collector, Jaeger, Grafana Tempo"
+        cloud: "AWS X-Ray, Azure Monitor Application Insights, Google Cloud Trace, Datadog APM, Honeycomb, Dynatrace"
+        pick: "Instrument with OpenTelemetry so the backend can change without touching code."
+      - category: "LLM and agent tracing / evaluation"
+        rhoai: "MLflow tracing (agent observability); OTel GenAI attributes from the labs' code"
+        oss: "Langfuse, Arize Phoenix, OpenLLMetry, MLflow"
+        cloud: "LangSmith, Arize AX, Datadog LLM Observability, Weights & Biases Weave, Amazon Bedrock AgentCore Observability"
+        pick: "When you need prompts, tokens, tool calls and quality scores per step, not just latency."
+      - category: "Logs"
+        rhoai: "Loki in the managed stack; OpenShift Logging"
+        oss: "Grafana Loki, OpenSearch, Vector, Fluent Bit"
+        cloud: "Splunk, Elastic Cloud, Amazon CloudWatch Logs, Azure Monitor Logs, Google Cloud Logging"
+        pick: "Structured JSON logs with the trace ID, so a log line jumps to its trace (UC37/UC38 audit records)."
+      - category: "GPU telemetry"
+        rhoai: "NVIDIA GPU Operator DCGM exporter into platform Prometheus"
+        oss: "NVIDIA DCGM exporter"
+        cloud: "Amazon CloudWatch Container Insights, Azure Monitor, Google Cloud Monitoring GPU metrics, Datadog GPU monitoring"
+        pick: "Always: allocated-but-idle GPUs are the biggest waste in AI platforms."
+      - category: "Cost attribution"
+        rhoai: "MaaS usage dashboard; labs add Prometheus cost rules (UC12)"
+        oss: "OpenCost, LiteLLM spend tracking"
+        cloud: "Kubecost, Red Hat cost management, AWS split cost allocation for EKS, Azure Cost Management, Google Cloud Billing reports"
+        pick: "Charge GPUs by allocation, attribute by namespace or API key, report unit cost (per 1K tokens, per request)."
+      - category: "Alerting and upgrades"
+        rhoai: "Alertmanager + AlertmanagerConfig; operator upgrades through OLM Subscriptions (manual approval)"
+        oss: "Prometheus Alertmanager, Argo CD, Flux"
+        cloud: "PagerDuty, Grafana IRM, ServiceNow; managed Kubernetes release channels (EKS, AKS, GKE)"
+        pick: "Page only on user-facing SLO burn; approve platform upgrades by hand after a staging run."
+    same_names: "A trace is a trace in OpenTelemetry, Jaeger and X-Ray, and an end-to-end transaction in Application Insights. Span metrics are called RED metrics or APM service metrics. A Prometheus recording rule is a metric math expression in CloudWatch or a derived metric in Datadog. Chargeback by namespace is cost allocation by tags or labels in AWS, Azure and Google Cloud."
+    read:
+      - [Observe, "Manage platform observability", "Architecture overview"]
+      - [Observe, "Manage platform observability", "How the OpenShift AI Observability stack compares with Cluster Monitoring Operator User Workload Monitoring"]
+      - [Observe, "Manage platform observability", "Enable platform observability components"]
+      - [Observe, "Manage platform observability", "Inference monitoring"]
+      - [Observe, "Manage platform observability", "Integrate external monitoring tools and alerts"]
+      - [Observe, "Monitor model serving health", "Deploy a Grafana metrics dashboard"]
+      - [Observe, "Monitor model serving health", "How distributed tracing works across MaaS and llm-d"]
+      - [Configure, "Control model access within a cluster with MaaS", "Monitor MaaS usage by using the observability dashboard"]
+      - [Secure, "Secure OpenShift AI connections and communications with certificates", "Securing OTLP endpoints with TLS"]
+      - [Observe, "Observe and audit the platform", "View audit records"]
+    upstream:
+      - ["OpenTelemetry", "https://opentelemetry.io/docs/"]
+      - ["OpenTelemetry GenAI semantic conventions", "https://opentelemetry.io/docs/specs/semconv/gen-ai/"]
+      - ["Prometheus", "https://prometheus.io/docs/"]
+      - ["Grafana Tempo", "https://grafana.com/docs/tempo/latest/"]
+      - ["Google SRE workbook: alerting on SLOs", "https://sre.google/workbook/alerting-on-slos/"]
+      - ["OpenCost", "https://opencost.io/docs/"]
+      - ["NVIDIA DCGM exporter", "https://github.com/NVIDIA/dcgm-exporter"]
+    selfcheck_sources:
+      - ["Cloud Soft Solutions: LLMOps and AI observability interview questions", "https://cloudsoftsol.com/blog/llmops-ai-observability-interview-questions-2026"]
+      - ["Clozo: LLM observability (traces, tokens, cost, quality)", "https://interview.clozo.ai/blog/llm-observability.html"]
+      - ["badalb/llmops-observability (GitHub exercises)", "https://github.com/badalb/llmops-observability"]
+      - ["Roasted.cv: senior MLOps engineer interview questions", "https://roasted.cv/interview/mlops-engineer/senior"]
+    selfcheck:
+      - level: Senior
+        q: "Design observability for a production LLM platform. What do you measure, and how is it different from monitoring a normal web service?"
+        a: |
+          **Layers to cover**
+          - **Serving**: TTFT, inter-token latency, end-to-end latency, tokens per second, queue depth, KV-cache use, errors and aborts (UC13).
+          - **GPU**: utilisation, memory, temperature, hardware (XID) errors (DCGM).
+          - **App and agents**: traces with every model call, tool call and retrieval as a span (UC36); guardrail blocks; retrieval hit rate.
+          - **Cost**: tokens and GPU-hours by model, team and key (UC12).
+          - **Quality**: sampled judge scores, user feedback, refusal rate.
+          **What is different**
+          - A wrong answer is still HTTP 200. Uptime and error codes miss it, so you need quality signals.
+          - Latency depends on prompt and answer length; track percentiles per token, not just per request.
+          - Cost is per token and can explode without any change in request count.
+          - Prompts and answers may hold personal data: redact before storing, short retention.
+          Keep labels low-cardinality in metrics (model, namespace), and put per-user detail in traces and logs.
+      - level: Senior
+        q: "How do you define SLOs and alerts for an LLM endpoint?"
+        a: |
+          - **Pick per use case**: chat needs p95 TTFT (UC13 alerts above 2 s) and inter-token latency (above 0.1 s); batch needs throughput and completion time.
+          - **Availability**: share of requests that succeed (not aborted, not 5xx).
+          - **Quality and safety** as SLOs too: online judge score, guardrail block rate, schema-valid rate.
+          - **Cost**: cost per successful request below a budget.
+          - Compute percentiles from **histograms** with recording rules, never averages: means hide the slow tail.
+          - **Alert on error-budget burn rate** over a short and a long window, so a brief spike does not page but a steady problem does. Use `for:` windows on simple threshold alerts (UC13's six alerts all have one).
+          - Leading indicators (queue backlog above 10, KV cache above 90%) go to a ticket or to autoscaling, not to a page.
+          - Every paging alert has a runbook.
+      - level: Senior
+        q: "p95 time to first token doubled after a release. How do you find out why?"
+        a: |
+          Work from the request inwards:
+          1. **Traffic**: more requests, or longer prompts? TTFT grows with prompt length (prefill). A new prompt template or bigger RAG context (higher top_k) is a common cause.
+          2. **Queue depth**: requests waiting means not enough capacity; check replica count and autoscaling.
+          3. **KV cache**: near full means requests get paused or queued; check max context and concurrency settings.
+          4. **Prefix cache hit rate**: a small change at the start of the system prompt can make every request miss the cache.
+          5. **Server settings** in the release: batch size, max tokens, quantisation, a different model version, speculative decoding on or off.
+          6. **GPU**: throttling, a node with errors, a noisy neighbour on a shared GPU.
+          7. **Gateway and guardrails**: extra hops before the model (UC38 adds about 3 gateway calls per guarded question).
+          Compare canary vs old version side by side, and roll back first if users are hurting.
+      - level: Senior
+        q: "Several teams share a GPU cluster and a model gateway. How do you attribute cost to them?"
+        a: |
+          - **Charge what is reserved, not what is used**: an allocated GPU costs money even when idle. UC12 multiplies allocated GPU-hours by an hourly rate per namespace.
+          - **Split shared models by usage**: divide a model's GPU-hours across consumers by their token share; for external APIs use input and output token prices (output tokens usually cost several times more).
+          - **Identity**: namespace for workloads, API key or tenant at the gateway for callers. Map them to teams (UC12's `cost-model.yaml`); show anything unmapped as "unallocated".
+          - **Unit economics**: cost per 1K tokens, per request, per successful task. UC12 measured about 0.005 USD per 1K tokens on its local model.
+          - **Idle spend** as its own line with an alert (UC12's `AIGpuIdleSpend` for GPUs under 10% busy).
+          - Per-user detail belongs in gateway logs or a usage store, not in Prometheus labels (too many series).
+          - Reconcile monthly with the real bill; expect differences from cached tokens, retries and price changes.
+      - level: Senior
+        q: "The monthly AI bill tripled but traffic is flat. How do you investigate and contain it?"
+        a: |
+          - **Break down** cost by model, team, key and feature, then by tokens per request. Flat requests with tripled cost usually means more tokens per request or a pricier model.
+          - Common causes: an agent loop or retries (many model calls per task), a bigger RAG context, a prompt change that killed caching, a route switched to a larger model, a forgotten GPU deployment or training job.
+          - **GPU side**: allocated-but-idle GPUs, replicas that never scale down, test models left running.
+          - **Contain**: per-key and per-team rate limits and token quotas at the gateway, maximum steps and tokens per agent task, budget alerts on spend per hour, and alerts when one trace uses more than N tokens.
+          - **Prevent**: cost per request as a release gate, and a weekly cost review per team (showback).
+      - level: Senior
+        q: "How do you trace one request through an app, a multi-agent supervisor, tools and a model server?"
+        a: |
+          - Instrument every service with **OpenTelemetry** and propagate the trace context (W3C `traceparent` header) across every HTTP call, queue message and async task, or the tree breaks into pieces.
+          - One span per meaningful step: agent turn, tool call, retrieval, model call. Add attributes: model, prompt version, input and output tokens, finish reason, tool name. Follow the OTel **GenAI semantic conventions**, and pin the version because names still change.
+          - Send to a **Collector** (batching, memory limits, redaction), then a trace store; derive **span metrics** for dashboards (UC36 does both).
+          - For streaming, end the model span when the stream ends, and record TTFT as an event or attribute.
+          - Read the result: in UC36 one task was 23 spans over 17.3 s and almost all self time was in 9 `llm.chat` spans; tools took under 25 ms. So the fix is fewer turns or a faster model, not faster tools.
+          - Link logs and audit records to the trace ID (UC38).
+      - level: Senior
+        q: "Storing every trace with full prompts is too expensive and risky. How do you sample and protect the data?"
+        a: |
+          - **Count before you sample**: request, error and token metrics are computed on every request; traces explain, metrics measure. Error rates read from sampled traces are wrong.
+          - **Tail sampling** in the Collector: keep every error, every slow trace, every guardrail block, plus a small random share of normal ones. Head sampling at 10% keeps only about 10% of the errors.
+          - **Prompt and answer capture is opt-in**: off by default, or on for a sample with personal data and secrets masked before storage.
+          - Short retention for payloads, longer for metadata; strict access to the trace store; TLS and authentication on the OTLP endpoint (a single-tenant Tempo has neither, which UC36's operator warns about).
+          - Pick interesting traces from production to build evaluation sets.
+      - level: Senior
+        q: "Which alerts would you set up for GPU inference, and which of them should wake someone up?"
+        a: |
+          **Page** (users are hurt now):
+          - SLO burn rate on TTFT or availability.
+          - Model server down (UC13 `LLMServerDown`).
+          - High abort or error ratio (UC13 alerts above 1%).
+          **Ticket or autoscale** (trouble is coming):
+          - Queue backlog, KV cache above 90%, GPU memory nearly full, GPU running hot.
+          - GPU hardware (XID) errors: drain the node, open a ticket.
+          - Idle GPU spend, cost per hour above budget.
+          **Rules for low noise**: `for:` windows, group related alerts, route by team and severity, silence during planned work, and review every page afterwards: if nobody had to act, delete or downgrade the alert.
+      - level: Senior
+        q: "How do you run upgrades of the AI platform (operators, serving runtime, models) without outages?"
+        a: |
+          - **No surprise upgrades**: in the labs the operator subscription was on automatic approval and upgraded the platform on its own; the new pods could not schedule (node at its 250-pod limit) and a dependent service went down. Fix: **manual approval**, then plan it.
+          - **Stage first**: same versions on a staging cluster, run smoke tests and the eval and quality gates (UC38's `verify.sh` checks all 8 layers).
+          - **Capacity headroom**: upgrades start new pods before old ones stop; keep spare pods, CPU and GPU for that.
+          - **Read the release notes** for changed defaults, removed APIs and new network policies.
+          - **Models**: pin exact versions, roll out new ones as canary through the gateway, keep the old one warm for rollback. Plan ahead for provider model retirements.
+          - **Back up** state (registries, MLflow, vector DBs) before the change, and know the rollback path for each part. Operators often cannot be downgraded easily.
+          - Watch SLO dashboards during and after; have a change window and an owner.
+      - level: Senior
+        q: "Answer quality got worse, but nobody deployed anything. What could have changed, and how would observability catch it?"
+        a: |
+          **Things that change without a deploy**
+          - The documents behind RAG (new, deleted or badly parsed files), or a stale index.
+          - A hosted model behind a moving alias was updated by the provider.
+          - User questions drifted to new topics; traffic mix changed.
+          - A dependency degraded: retrieval timeouts, guardrails failing open, a fallback route to a smaller model under load.
+          **How to catch it**
+          - Spans carry model version, prompt version and index version, so a drop can be tied to what changed.
+          - Online quality signals: sampled LLM-judge scores, retrieval hit rate, refusal rate, user feedback, compared with a baseline.
+          - Run the fixed evaluation set on a schedule against production, not only before releases.
+          - Alert on fallback-route use and on guardrail errors.
+          - Pin model versions so "nothing changed" is actually true.
+    ucs: [uc12, uc13, uc36, uc38]
+
+ucs:
+  uc12:
+    title: "AI cost tracking dashboard"
+    day: 4
+    problem: "Answer \"what did AI cost this quarter?\" by model, workload type, team and namespace, with cost per 1K tokens, per request and GPU-hours."
+    example: "A bank's platform team shows each business unit its monthly GPU and token spend, including GPUs that were reserved but sat idle."
+    flows:
+      - name: "From raw metrics to a cost report"
+        nodes:
+          - {id: vllm, label: "vLLM metrics\n(tokens, requests)", kind: model, at: [0, 0]}
+          - {id: dcgm, label: "GPU requests +\nDCGM utilisation", kind: platform, at: [0, 1]}
+          - {id: prom, label: "Prometheus\n(user workloads)", kind: platform, at: [1, 0.5]}
+          - {id: rules, label: "Cost recording rules\n(GPU-hours × price)", kind: code, at: [2, 0.5]}
+          - {id: cm, label: "cost-model.yaml\n(prices, team map)", kind: data, at: [2, 1.6]}
+          - {id: graf, label: "Grafana\n'AI Cost'", kind: tool, at: [3, 0]}
+          - {id: rep, label: "cost_report.py\n(4 breakdowns)", kind: code, at: [3, 1]}
+          - {id: fin, label: "Team leads /\nfinance", kind: person, at: [4, 0.5]}
+        steps:
+          - [vllm, prom, "Prometheus scrapes token and request counters from each model."]
+          - [dcgm, prom, "GPU requests per pod and GPU busy % are collected too."]
+          - [prom, rules, "Every minute: spend = allocated GPUs × hourly rate; unit cost = spend ÷ tokens; idle = GPUs under 10% busy."]
+          - [cm, rules, "Prices per GPU type and a namespace-to-team map."]
+          - [rules, graf, "Dashboard: spend now, projected quarter, cost per 1K tokens, idle spend."]
+          - [rules, rep, "Report by model, workload type, team and namespace."]
+          - [graf, fin, "Teams see what they spend."]
+          - [rep, fin, "Quarterly-style numbers for finance."]
+    badges:
+      rhoai: ["KServe ServiceMonitor per InferenceService (vLLM metrics)"]
+      openshift: ["User-workload monitoring", "PrometheusRule", "Thanos querier", "Console Observe -> Metrics"]
+      other: ["NVIDIA DCGM exporter", "Grafana (community operator)"]
+      code: ["Cost recording rules", "cost-model.yaml", "cost_report.py", "Dashboard JSON"]
+    result: "Rules live: about 0.0049 USD per 1K tokens for the model namespace and 2.5 USD per hour per allocated L4; load phases at 4 and 16 concurrent with 0 errors (220 tokens/s at 16); the AI Cost dashboard synchronised and the live report broke cost down by model, workload, team and namespace."
+    lesson: "Charge GPUs by allocation, not by use: a reserved GPU costs money even when idle. Then divide by tokens to get unit cost, and show idle spend as its own line."
+    gotcha: "Cost rules live in one namespace but need metrics from others; without namespacesWithoutLabelEnforcement in the user-workload monitoring config they silently see only their own namespace. The report also rounded small numbers to 0 until it switched to 2 decimals."
+    shots: [uc12-1.png, uc12-2.png]
+  uc13:
+    title: "Full inference-stack observability"
+    day: 4
+    problem: "Watch LLM serving in production (TTFT, inter-token latency, queue, KV cache, GPU, errors) and alert when SLOs are broken."
+    example: "An insurer's claims chatbot must start answering within 2 seconds; on-call should know before customers complain."
+    flows:
+      - name: "Metrics, SLO rules and alerts under load"
+        nodes:
+          - {id: lg, label: "load_gen.py\n2 → 16 → 64 → 2", kind: code, at: [0, 0]}
+          - {id: v, label: "vLLM\n(Granite 8B, L4)", kind: model, at: [1, 0]}
+          - {id: sm, label: "ServiceMonitor\n(made by KServe)", kind: platform, at: [2, 0]}
+          - {id: gpu, label: "DCGM exporter\n(GPU metrics)", kind: platform, at: [2, 1]}
+          - {id: prom, label: "Prometheus +\nThanos", kind: platform, at: [3, 0]}
+          - {id: rules, label: "SLO rules + 6 alerts\n(TTFT p95 > 2 s...)", kind: code, at: [4, 0]}
+          - {id: dash, label: "Grafana 15 panels +\nRHOAI dashboard", kind: tool, at: [4, 1]}
+          - {id: am, label: "Alertmanager\n→ webhook", kind: tool, at: [5, 0]}
+        steps:
+          - [lg, v, "Send load in phases of 2, 16, 64 and 2 parallel requests."]
+          - [v, sm, "vLLM exposes /metrics: TTFT, inter-token latency, queue, KV cache, aborts."]
+          - [sm, prom, "Scraped into Prometheus (KServe already creates the ServiceMonitor)."]
+          - [gpu, prom, "GPU busy % and memory from DCGM."]
+          - [prom, rules, "Recording rules compute p95 latencies, queue max, KV-cache use."]
+          - [prom, dash, "Dashboards show latency rising with load and GPU use per pod."]
+          - [rules, am, "An alert fires after its 'for' window and is routed to a webhook."]
+    badges:
+      rhoai: ["Managed observability (DSCI spec.monitoring)", "Observe & monitor dashboard", "KServe ServiceMonitors"]
+      openshift: ["User-workload monitoring", "Cluster Observability Operator", "Tempo and OpenTelemetry operators", "AlertmanagerConfig"]
+      other: ["NVIDIA DCGM exporter", "Grafana"]
+      code: ["SLO and GPU rules", "Dashboard JSON", "load_gen.py", "check_metrics.py"]
+    result: "Managed stack Ready; under load up to 745 tokens/s at 64 parallel requests, TTFT p95 at most 0.93 s, 0 errors, GPU 100% busy; all 10 expected metrics present; SLO rule value 0.70 s and no alerts firing."
+    lesson: "Alert on the user-facing numbers (TTFT, errors) and use queue depth and KV cache as early warnings. One load test with phases shows where the knee of the curve is."
+    gotcha: "KServe already creates a metrics ServiceMonitor for every InferenceService, so adding the lab's PodMonitor would count everything twice. On a single node the managed stack's second Alertmanager replica stays Pending (anti-affinity), which is expected."
+    shots: [uc13-1.png, uc13-2.png, uc13-3.png, uc13-4.png]
+  uc36:
+    title: "Tracing agent workflows with OpenTelemetry"
+    day: 10
+    problem: "Follow one request through the supervisor, sub-agents, tool calls and model calls, and use the trace to find bottlenecks and failures."
+    example: "A travel company's booking agent is slow; the trace shows whether the time goes to the model, the search tool or extra agent turns."
+    flows:
+      - name: "One traced task"
+        nodes:
+          - {id: u, label: "Task\nPOST /v1/tasks", kind: person, at: [0, 0]}
+          - {id: sup, label: "Supervisor + agents\n(UC22, OTel SDK)", kind: app, at: [1, 0]}
+          - {id: llm, label: "Chat model\n(remote)", kind: model, at: [1, 1]}
+          - {id: col, label: "OTel Collector\n(batch, spanmetrics)", kind: platform, at: [2, 0]}
+          - {id: tempo, label: "Tempo\n(trace store)", kind: data, at: [3, 0]}
+          - {id: prom, label: "Prometheus\n(RED metrics)", kind: platform, at: [3, 1]}
+          - {id: jg, label: "Jaeger UI /\ntrace_summary.py", kind: tool, at: [4, 0]}
+        steps:
+          - [u, sup, "A multi-agent task arrives."]
+          - [sup, llm, "Each model call becomes an llm.chat span with gen_ai.* attributes; tools get tool.* spans."]
+          - [sup, col, "Spans are sent over OTLP; only an environment variable changed in UC22."]
+          - [col, tempo, "The Collector batches them and stores the trace."]
+          - [col, prom, "spanmetrics: rate, errors and duration by agent, tool and model."]
+          - [tempo, jg, "Read the tree: 23 spans, 17.3 s, almost all in llm.chat."]
+    badges:
+      rhoai: []
+      openshift: ["Red Hat build of OpenTelemetry (Collector)", "Tempo Operator (TempoMonolithic + Jaeger UI)", "ServiceMonitor", "NetworkPolicy for OTLP"]
+      other: ["OpenTelemetry SDK", "Jaeger UI"]
+      code: ["supervisor/tracing.py (from UC22)", "Collector config", "trace_summary.py"]
+    result: "Tempo Ready and Collector running; a multi-agent task produced 23 spans over 17.3 s, with about 100% of self time in 9 llm.chat spans and tools under 25 ms."
+    lesson: "Traces turn \"it's slow\" into a fact: here the model calls were the cost, so the fix is fewer agent turns or a faster model, not faster tools."
+    gotcha: "The newest trace is usually a health-probe (/readyz) trace, so the summary script needed a root-span filter. A TempoMonolithic without multi-tenancy has no authentication; use the managed or a multi-tenant Tempo for real use."
+    shots: [uc36-1.png, uc36-2.png]
+  uc38:
+    title: "Capstone: operating the whole stack"
+    day: 10
+    problem: "Send real questions through every layer built in the labs and prove each one works, with metrics, one trace per request and an audit record."
+    example: "Before go-live, a bank runs one script that checks the gateway, guardrails, agents, retrieval, tracing, metrics and audit trail of its policy assistant."
+    flows:
+      - name: "One question and the signals it leaves"
+        nodes:
+          - {id: u, label: "User", kind: person, at: [0, 1]}
+          - {id: app, label: "Policy assistant\n(+ guardrails)", kind: app, at: [1, 1]}
+          - {id: sup, label: "Agent supervisor", kind: app, at: [2, 0]}
+          - {id: gw, label: "AI Gateway\n(keys, rate limits)", kind: platform, at: [2, 1]}
+          - {id: llm, label: "Granite\n(on an L4)", kind: model, at: [3, 1]}
+          - {id: col, label: "OTel Collector\n→ Tempo", kind: platform, at: [3, 0]}
+          - {id: aud, label: "Audit log\n(with trace ID)", kind: data, at: [1, 2]}
+          - {id: met, label: "Prometheus\npa_* + vLLM", kind: platform, at: [3, 2]}
+        steps:
+          - [u, app, "A question with an API key; input guardrails check it."]
+          - [app, sup, "Multi-step questions go to the agents (route=agent)."]
+          - [app, gw, "Generation goes through the gateway with a service key."]
+          - [gw, llm, "About 3 gateway calls per guarded question."]
+          - [sup, col, "Supervisor spans..."]
+          - [app, col, "...and app spans join one trace (36 spans)."]
+          - [app, met, "Request metrics land in Prometheus next to vLLM metrics."]
+          - [app, aud, "An audit record answers what, why, which data, outcome."]
+    badges:
+      rhoai: ["Model serving (vLLM)", "NeMo Guardrails (TrustyAI)", "Managed observability"]
+      openshift: ["Route", "NetworkPolicies", "Tempo + OpenTelemetry", "User-workload monitoring"]
+      other: ["Connectivity Link (AI Gateway)", "Helm"]
+      code: ["prod-app (policy assistant)", "verify.sh (8 layers)", "quality_gate.py", "NeMo config"]
+    result: "verify.sh 8/8 PASS (LoRA part skipped). Quality gate on 32 questions: 0 errors, retrieval hit rate 1.00, answer overlap 0.72; latency p50 8.8 s, p95 19.7 s; 0 gateway 429s; one trace with 36 spans across both services."
+    lesson: "Every layer adds time and failure modes. Line up timeouts and limits end to end (proxy, guardrails, route, gateway, model), and make one script that checks all layers after every change."
+    gotcha: "A proxy in front of guardrails gave up after about 30 s (HTTP 502), and the shared user key hit the gateway's 30 requests/min limit because each question makes about 3 calls. Fixes: shorter self-check prompts, 150-token answers, and a separate service key with a higher limit."
+    shots: [uc38-1.png, uc38-2.png, uc38-3.png, uc38-4.png, uc38-5.png]

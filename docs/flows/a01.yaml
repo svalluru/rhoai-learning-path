@@ -1,0 +1,335 @@
+# Area 1: AI platform foundations (same schema as docs/flows.yaml, see its header comment).
+
+areas:
+  a01:
+    num: 1
+    title: "AI platform foundations"
+    tagline: "Install the platform from Git, give teams GPUs fairly, grow and shrink capacity, and be able to restore it."
+    learn:
+      - "How an AI platform is installed and kept in shape declaratively: operators, a Helm chart in Git, and GitOps (Argo CD) that keeps the cluster matching Git."
+      - "How GPUs become usable and shareable: the GPU operator, hardware profiles, time-slicing vs MIG, quotas and queues, and node autoscaling when demand bursts."
+      - "How to protect AI workloads: what to back up, RPO and RTO, and self-service backup and restore that tenants run themselves."
+    concepts:
+      - [GitOps, "The wanted state of the cluster lives in Git. A tool (Argo CD, Flux) keeps comparing the cluster with Git and fixes any difference. Changes go through pull requests, so you get review, history and easy rollback."]
+      - [Operator, "A program running in the cluster that installs and looks after one product (a database, the GPU drivers, the AI platform). You describe what you want in a custom resource; the operator makes it so and keeps it so."]
+      - [OLM Subscription and channel, "On OpenShift, operators are installed by subscribing to a package on a channel (for example stable-1.4). The channel decides which versions you get on upgrade."]
+      - [Helm chart, "A package of Kubernetes templates plus a values file. Change the values (turn a component on or off), render, apply. Often the unit that GitOps syncs."]
+      - [DataScienceCluster, "The one RHOAI object that says which AI components are on (dashboard, serving, pipelines, AI gateway, Kueue integration...). Each component has a management state: Managed, Unmanaged or Removed."]
+      - [GPU operator, "Installs the NVIDIA driver, container toolkit, device plugin and monitoring on GPU nodes, so pods can ask for nvidia.com/gpu like they ask for CPU."]
+      - [Hardware profile, "An admin-made menu item such as \"1 L4 GPU, 8 CPU, 32 GB\" that users pick when they start a notebook or model. It sets requests, limits and node placement so users don't have to know the details."]
+      - [GPU sharing, "Time-slicing lets several pods take turns on one GPU (no memory isolation). MIG cuts a large GPU into isolated slices with their own memory. MPS lets processes run on one GPU at the same time with softer limits."]
+      - [Taints and tolerations, "A taint on GPU nodes keeps ordinary pods away; only pods that tolerate it (GPU workloads) land there, so expensive nodes are not filled with web apps."]
+      - [Quotas and queues, "ResourceQuota caps what a namespace may use. A queue (Kueue) holds jobs until there is room and shares GPUs fairly between teams, instead of pods sitting Pending at random."]
+      - [Cluster autoscaler, "Adds nodes when pods cannot be scheduled and removes idle ones. On OpenShift it works through MachineSets (a template for a type of node) and a MachineAutoscaler with min and max."]
+      - [Backup and restore (Velero / OADP), "Copies Kubernetes objects and volume data of a namespace to object storage (S3) and can put them back, in the same or another cluster. OADP is the OpenShift packaging of Velero."]
+      - [RPO and RTO, "RPO: how much data you can afford to lose, set by how often you back up. RTO: how long recovery may take, set by how fast you can restore. Agree both per workload."]
+      - [Self-service backup, "Tenants create backup and restore objects in their own namespace without admin rights; the platform turns them into real backups but stops them touching other namespaces."]
+    big_picture:
+      name: "How the pieces fit"
+      nodes:
+        - {id: git, label: "Git repo\n(chart, values)", kind: data, at: [0, 1]}
+        - {id: argo, label: "Argo CD\n(GitOps)", kind: platform, at: [1, 1]}
+        - {id: olm, label: "Operators\n(Subscriptions)", kind: platform, at: [2, 0]}
+        - {id: dsc, label: "DataScienceCluster\n(AI components)", kind: platform, at: [2, 1]}
+        - {id: gpu, label: "GPU nodes\n(GPU operator)", kind: platform, at: [3, 0]}
+        - {id: hw, label: "Hardware profiles\n+ quotas, queues", kind: guard, at: [3, 1]}
+        - {id: wl, label: "AI workloads\n(notebooks, models)", kind: app, at: [4, 1]}
+        - {id: as, label: "Cluster autoscaler", kind: platform, at: [4, 0]}
+        - {id: bk, label: "Backups\n(OADP to S3)", kind: data, at: [4, 2]}
+      steps:
+        - [git, argo, "The wanted platform state lives in Git; Argo CD keeps the cluster matching it (UC1)."]
+        - [argo, olm, "Install the operators: GPU, Kueue, gateway, tracing, backup."]
+        - [argo, dsc, "Turn AI components on in the DataScienceCluster."]
+        - [olm, gpu, "The GPU operator makes GPUs schedulable on the nodes."]
+        - [dsc, hw, "Admins offer hardware profiles and set quotas and queues."]
+        - [hw, wl, "Teams start workloads that fit a profile and their quota."]
+        - [wl, as, "GPU pods that don't fit either wait in a queue or trigger a new node (UC2)."]
+        - [as, gpu, "A new GPU node joins; idle ones are removed later."]
+        - [wl, bk, "Tenants back up their namespace and restore it themselves (UC3)."]
+    landscape:
+      - category: "Platform as code (GitOps)"
+        rhoai: "OpenShift GitOps (Argo CD) syncing a Helm chart (lab UC1); OLM Subscriptions"
+        oss: "Argo CD, Flux, Helm, Kustomize, Crossplane"
+        cloud: "Akuity Platform (managed Argo CD), Amazon EKS Capabilities (managed Argo CD), AKS GitOps extension (Flux), GKE Config Sync, Terraform / HCP Terraform"
+        pick: "Argo CD when teams want a UI and app-of-apps; Flux for lean pull-based setups; Terraform for the cloud account and cluster itself."
+      - category: "AI platform control plane"
+        rhoai: "RHOAI operator + DataScienceCluster (Open Data Hub upstream)"
+        oss: "Kubeflow, Open Data Hub, KubeRay, MLflow"
+        cloud: "Amazon SageMaker AI, Azure Machine Learning / Azure AI Foundry, Google Vertex AI, Databricks Mosaic AI, Snowflake (Cortex, Snowpark Container Services), NVIDIA AI Enterprise, Domino"
+        pick: "Self-managed on Kubernetes for hybrid, on-prem or sovereign needs; managed cloud services to start fast inside one cloud."
+      - category: "GPU enablement"
+        rhoai: "NVIDIA GPU operator + Node Feature Discovery; hardware profiles"
+        oss: "NVIDIA GPU Operator, NVIDIA device plugin and DRA driver, AMD GPU Operator"
+        cloud: "GPU node pools on EKS (Auto Mode), AKS and GKE with drivers managed for you"
+        pick: "Use the operator so drivers, toolkit and monitoring are versioned and upgraded together."
+      - category: "GPU sharing"
+        rhoai: "Time-slicing via the GPU operator (lab UC2), MIG on supported GPUs"
+        oss: "NVIDIA time-slicing, MIG, MPS; HAMi; Kubernetes DRA"
+        cloud: "GKE GPU sharing (time-sharing, MIG, MPS), NVIDIA Run:ai fractional GPUs"
+        pick: "MIG when tenants need isolation; time-slicing for small dev or embedding models; whole GPUs for large LLMs."
+      - category: "Node autoscaling"
+        rhoai: "OpenShift Cluster Autoscaler + MachineAutoscaler on GPU MachineSets (lab UC2)"
+        oss: "Kubernetes Cluster Autoscaler, Karpenter"
+        cloud: "EKS Auto Mode / Karpenter, GKE node auto-provisioning, AKS node auto-provisioning, CoreWeave"
+        pick: "Karpenter-style provisioning for many GPU shapes; fixed reserved capacity when GPUs are scarce and must not disappear."
+      - category: "Quotas and job queueing"
+        rhoai: "Red Hat build of Kueue, ResourceQuota, hardware profiles"
+        oss: "Kueue, Volcano, Apache YuniKorn"
+        cloud: "NVIDIA Run:ai, SageMaker HyperPod task governance, GKE Dynamic Workload Scheduler"
+        pick: "Kueue when several teams share a fixed GPU pool and need fair share, borrowing and preemption."
+      - category: "Backup and DR"
+        rhoai: "OADP (Velero) with non-admin backups (lab UC3)"
+        oss: "Velero"
+        cloud: "Veeam Kasten, Portworx Backup, Trilio, AWS Backup for EKS, Azure Backup for AKS, Backup for GKE"
+        pick: "Velero/OADP for namespace-level backup; a commercial tool for app-consistent backups, policies and reporting at scale."
+      - category: "VMs next to AI workloads"
+        rhoai: "OpenShift Virtualization (KubeVirt), the VM path of UC3"
+        oss: "KubeVirt"
+        cloud: "VMware vSphere, cloud VMs (EC2, Azure VMs, Compute Engine)"
+        pick: "Run legacy VMs and containers on one platform with one backup and access model."
+    same_names: "The \"switch components on\" object is a DataScienceCluster in RHOAI and Open Data Hub, a set of kustomize manifests in Kubeflow, and a workspace or domain in SageMaker AI, Azure ML and Databricks. A GPU node group is a MachineSet in OpenShift, a managed node group or Karpenter NodePool in EKS, and a node pool in GKE and AKS. A \"pick your GPU size\" template is a hardware profile in RHOAI, an instance type in SageMaker AI, a compute cluster size in Azure ML and a machine type in Vertex AI. A namespace backup is a Velero Backup in OADP, a policy in Veeam Kasten and a backup plan in Backup for GKE."
+    read:
+      - [Configure, "Configure platform components and access", "Provision platform components"]
+      - [Configure, "Configure platform components and access", "Set up hardware profiles and accelerators"]
+      - [Administer, "Manage platform operations", "Customize component deployment resources"]
+      - [Administer, "Manage platform operations", "Allocate resources to projects and users"]
+      - [Administer, "Manage platform operations", "Manage workloads at scale"]
+      - [Administer, "Manage platform operations", "Back up data"]
+      - [Optimize, "Optimize and tune deployed models", "GPU requirements for LLM-powered applications"]
+      - [Optimize, "Scale model serving for demand", "Scaling approaches for LLM inference"]
+      - [Reference, "Find configuration and API details", "Kueue resource configuration examples"]
+    upstream:
+      - ["Argo CD", "https://argo-cd.readthedocs.io/"]
+      - ["Helm", "https://helm.sh/docs/"]
+      - ["NVIDIA GPU Operator", "https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/index.html"]
+      - ["Kubernetes Cluster Autoscaler", "https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler"]
+      - ["Kueue", "https://kueue.sigs.k8s.io/"]
+      - ["Velero", "https://velero.io/docs/"]
+      - ["Open Data Hub", "https://opendatahub.io/docs/"]
+    selfcheck_sources:
+      - ["Roasted.cv: Senior MLOps engineer interview questions", "https://roasted.cv/interview/mlops-engineer/senior"]
+      - ["Cloud Soft Solutions: Kubernetes for AI interview questions", "https://cloudsoftsol.com/blog/kubernetes-for-ai-interview-questions"]
+      - ["DEV Community: MLOps interview questions for DevOps and platform engineers", "https://dev.to/devopsinterview_cloud/mlops-interview-questions-for-devops-and-platform-engineers-43nl"]
+      - ["DeployU: Kubernetes disaster recovery plan interview question", "https://deployu.ai/interviews/kubernetes-interview/disaster-recovery-plan/"]
+    selfcheck:
+      - level: Senior
+        q: "Three teams share 128 GPUs. One sends many 1-GPU jobs, another needs a weekly 64-GPU training run, a third serves models 24/7. How do you set it up?"
+        a: |
+          Separate **policy** (who gets what) from **mechanism** (how it is enforced).
+          - **Serving first**: give production inference its own reserved nodes or a guaranteed quota; it must never be preempted by training.
+          - **Queue, don't just quota**: use Kueue (or Volcano/Run:ai) with a queue per team, a guaranteed share each, and **borrowing** of idle GPUs that can be taken back by preemption.
+          - **All-or-nothing for big jobs** (gang scheduling): the 64-GPU job starts only when all 64 are free, otherwise half the job sits holding GPUs and blocks everyone.
+          - **Stop gaming**: fair share by GPU-hours used, not by job count, so many small jobs can't take over the queue.
+          - **Make it visible**: dashboards per team (allocated vs used GPU-hours, wait time) and chargeback, so the policy can be discussed with numbers.
+      - level: Senior
+        q: "Time-slicing, MIG or MPS: how do you choose how to share a GPU?"
+        a: |
+          - **Time-slicing**: pods take turns. Easy, works on any GPU, but **no memory isolation** and no fair compute guarantee. One pod can use all the memory and crash the others. Fine for dev notebooks, embedding models and small models (UC2: two 8B models do not fit on one 24 GB L4).
+          - **MIG**: the GPU is cut into fixed slices with their own memory and compute. Real isolation and predictable latency, but only on supported GPUs (A100, H100 class) and the slice sizes are fixed; changing the layout drains the node.
+          - **MPS**: processes run truly at the same time, good throughput, softer isolation (a crash can affect others).
+          Rule of thumb: isolation between tenants means MIG or whole GPUs; packing small trusted workloads means time-slicing or MPS. Never share a GPU for a large production LLM.
+      - level: Senior
+        q: "GPU pods are stuck in Pending. Walk through how you debug it."
+        a: |
+          1. `oc describe pod`: read the **FailedScheduling** event. "Insufficient nvidia.com/gpu" means no free GPU; "didn't tolerate taint" or "didn't match node affinity" means placement rules are wrong.
+          2. Check **allocatable** GPUs on the nodes. If it is 0 after a driver change, the GPU operator or device plugin is broken (look at its pods).
+          3. Check **quota and queue**: a ResourceQuota or a Kueue workload that is not admitted keeps pods from even being created or started.
+          4. Check the **autoscaler**: is there a GPU node group that can grow, has it hit max, or hit the cloud quota? On a single fixed node (UC2) there is nothing to scale, so Pending is expected.
+          5. Check the **request** itself: asking for 2 GPUs on nodes that have 1, or more memory than any node has.
+      - level: Senior
+        q: "A GPU inference service has a 10x daily swing and new replicas take 4 minutes to become ready. How do you autoscale it?"
+        a: |
+          - **Scale on the right signal**: queue length, requests in flight or KV-cache use (KEDA or the serving stack's own metrics), not CPU. GPU utilisation alone is a weak signal.
+          - **Fight the cold start**: pre-pulled images, model weights on fast local or cached storage, smaller or quantized models, startup probes that match real load time.
+          - **Scale early**: a buffer of warm replicas, predictive or scheduled scaling for the known daily peak, and a lower threshold so scale-up starts before users feel it.
+          - **Node layer**: the cluster autoscaler or Karpenter adds GPU nodes, which takes minutes more; keep a small warm node pool if latency matters.
+          - **Scale-to-zero** only for rarely used models where a slow first request is acceptable.
+          - **Protect during the gap**: queueing or rate limits at the gateway, so overload turns into waiting, not errors.
+      - level: Senior
+        q: "How do you manage the AI platform itself with GitOps? What goes in Git, and what doesn't?"
+        a: |
+          - **In Git**: operator Subscriptions (with pinned channels), operator config, the platform's custom resources, quotas, hardware profiles, RBAC, network policies. Use sync waves: namespaces, then operators, then their custom resources once the CRDs exist (UC1).
+          - **One owner per object**: if a person or another controller also edits an object, Argo CD and they will fight. UC1 patched the existing DataScienceCluster instead of letting Argo CD own it for that reason.
+          - **Not in Git as plain text**: secrets. Use External Secrets, Sealed Secrets or a vault reference.
+          - **Environments**: one values file or overlay per environment; promote by pull request (dev → stage → prod) with checks (`--dry-run=server`, policy tests).
+          - **Drift**: alert on OutOfSync; decide per app whether to self-heal automatically or require a person.
+      - level: Senior
+        q: "How do you upgrade the platform, operators and GPU drivers without breaking 70 running models?"
+        a: |
+          - **Pin versions**: operator channels and manual approval of install plans in production, so nothing upgrades by surprise. UC1 found that one channel pinned a dependency that clashed with an already installed one (OLM ResolutionFailed).
+          - **Test in a staging cluster** with the same operators and a sample of real models; run smoke tests and the eval set.
+          - **Read the compatibility matrix**: platform version vs OpenShift version vs driver vs CUDA in the serving images.
+          - **Roll node by node**: drain, upgrade, check allocatable GPUs and a test pod, then the next node; keep enough spare capacity (PodDisruptionBudgets, extra replicas).
+          - **Have a way back**: GitOps commit to revert, backups taken just before, and a clear stop rule (for example, more than 1% errors or zero allocatable GPUs).
+      - level: Senior
+        q: "Design backup and disaster recovery for an AI platform. What exactly do you back up, and how do you know it works?"
+        a: |
+          Set **RPO and RTO per workload tier** first, then build to them.
+          - **Cluster state**: etcd snapshots (or rebuild from GitOps, which is often faster and cleaner).
+          - **Namespaces and volumes**: Velero/OADP for objects plus PVC data (volume snapshots or file-system backup; it is not on by default).
+          - **Things outside the cluster**: model artifacts and datasets in S3 (versioning, replication, object lock), registry and pipeline databases, vector databases, secrets in the vault, container images.
+          - **Store backups elsewhere**: another region or account, encrypted, with least-privilege access for the backup tool.
+          - **Prove it**: scheduled restore drills that measure real RTO and check the data (UC3's restore test compares a marker file). A backup never restored is a hope, not a backup.
+          - **Alert** on failed or missing backups.
+      - level: Senior
+        q: "Should tenants run their own backups and restores, or should the platform team do it all?"
+        a: |
+          Both, in layers.
+          - **Platform team**: a baseline nightly schedule for every namespace, set up and owned centrally, so nobody is unprotected.
+          - **Tenants**: self-service backup and restore of **their own namespace** (OADP non-admin backups, UC3). They know when they need a backup (before a risky change) and can restore without a ticket.
+          - **Guardrails**: tenants cannot see the backup storage, cannot restore into other namespaces, and cannot pick cluster-scoped resources. The admin still controls the backup location and retention.
+          - **Trade-off**: more freedom means more storage use and more restore mistakes, so set quotas on backups and keep the central baseline.
+      - level: Senior
+        q: "A 64-GPU training job shows 45% GPU utilisation. What do you measure before buying more GPUs?"
+        a: |
+          Low utilisation usually means the GPUs are **waiting**, not that they are too slow.
+          - **Data loading**: are the GPUs starved by storage or CPU preprocessing? Check input pipeline throughput and CPU use.
+          - **Communication**: all-reduce time between nodes (NCCL), network bandwidth and topology; a job that scales 4.5x on 8 nodes has a communication problem.
+          - **Batch size and memory**: too small batches waste the GPU; check memory use and kernel time with a profiler.
+          - **Checkpointing and stragglers**: long pauses to save state, or one slow node holding all others.
+          - **Metrics**: DCGM metrics (SM activity, memory bandwidth), not just the nvidia-smi "utilisation" number, which only says a kernel was running.
+          Fix the bottleneck first; more GPUs make a communication-bound job worse.
+      - level: Senior
+        q: "When are spot or preemptible GPUs worth it, and what has to be true of the workload?"
+        a: |
+          Spot is cheaper but can be taken away at short notice.
+          - **Good fit**: batch inference, evaluation runs, hyperparameter trials, and training that **checkpoints often** and can resume on a different number of GPUs.
+          - **Bad fit**: low-latency production serving without on-demand backup, and long jobs that can't resume.
+          - **Do the maths**: a 60% discount with frequent interruptions can cost more than on-demand once you count lost work, restarts and engineer time. Measure the real interruption rate.
+          - **Design**: mixed node pools (on-demand base + spot burst), checkpoints to object storage, Kueue or the job framework to requeue, and alerts when spot capacity disappears.
+    ucs: [uc1, uc2, uc3]
+
+ucs:
+  uc1:
+    title: "Platform add-ons with Helm and GitOps"
+    day: 1
+    problem: "Install the extra operators the AI platform needs and turn on more AI components, from Git, in a repeatable way."
+    example: "A bank runs the same AI platform in dev, test and prod clusters and wants every change reviewed in a pull request and rolled out identically."
+    flows:
+      - name: "Argo CD installs the add-ons in waves"
+        nodes:
+          - {id: git, label: "Git repo\n(Helm chart)", kind: data, at: [0, 1]}
+          - {id: argo, label: "Argo CD\nApplication", kind: platform, at: [1, 1]}
+          - {id: ns, label: "Wave -10\nnamespaces", kind: platform, at: [2, 0]}
+          - {id: sub, label: "Wave -5\nSubscriptions", kind: platform, at: [2, 1]}
+          - {id: ops, label: "Wave 0: operands\n(Kueue, Kuadrant)", kind: platform, at: [2, 2]}
+          - {id: olm, label: "OLM installs\noperators", kind: platform, at: [3, 1]}
+        steps:
+          - [git, argo, "Argo CD reads the chart and values from Git (direct Helm works too)."]
+          - [argo, ns, "First create the namespaces and OperatorGroups."]
+          - [argo, sub, "Then subscribe to 6 operators: Connectivity Link, Kueue, Tempo, OpenTelemetry, Cluster Observability, Security Profiles."]
+          - [sub, olm, "OLM installs each one; wait until every CSV is Succeeded."]
+          - [olm, ops, "Their CRDs now exist."]
+          - [argo, ops, "Last, create the Kueue and Kuadrant objects (they wait for their CRDs)."]
+      - name: "Turning on more AI components"
+        nodes:
+          - {id: adm, label: "Platform admin", kind: person, at: [0, 0]}
+          - {id: dsc, label: "DataScienceCluster\n(patched, not owned)", kind: platform, at: [1, 0]}
+          - {id: wh, label: "RHOAI webhook\n(validates)", kind: guard, at: [1, 1]}
+          - {id: op, label: "RHOAI operator", kind: platform, at: [2, 0]}
+          - {id: svc, label: "New services\n(MaaS, batch, MCP)", kind: app, at: [3, 0]}
+          - {id: chk, label: "detect-cluster.sh\n+ verify.sh", kind: code, at: [3, 1]}
+        steps:
+          - [adm, dsc, "Patch: AI gateway Managed, Kueue Unmanaged, LMEval online allowed, MCP lifecycle Managed."]
+          - [dsc, wh, "The webhook checks the patch (it rejects kueue: Managed)."]
+          - [dsc, op, "The operator reads the new wanted state."]
+          - [op, svc, "It starts maas-api, maas-controller, batch-gateway and MCP pods."]
+          - [chk, svc, "Scripts confirm flags and pods; later labs read these flags."]
+    badges:
+      rhoai: ["DataScienceCluster (component management states)", "RHOAI operator and its webhook"]
+      openshift: ["OpenShift GitOps (Argo CD)", "OLM Subscriptions and OperatorGroups", "Red Hat operators: Connectivity Link, Kueue, Tempo, OpenTelemetry, Cluster Observability, Security Profiles"]
+      other: ["Helm"]
+      code: ["rhoai-addons Helm chart (values, sync waves)", "DSC patch JSON", "wait-operators.sh, verify.sh"]
+    result: "All five add-on operators reached Succeeded and Kuadrant reported Ready (Authorino and Limitador running). The DataScienceCluster patch was accepted; the new AI gateway and batch pods started and later labs detected them."
+    lesson: "Read real package names and channels from the cluster and dry-run everything server-side. Give each object one owner: patch objects someone else created instead of letting GitOps take them over."
+    gotcha: "Connectivity Link on the default \"stable\" channel pinned an older Authorino than RHOAI had already installed, so OLM refused to resolve. Pinning channel stable-1.4 fixed it. Authorino also needed TLS turned on, or every protected request returned HTTP 500."
+    shots: [uc1-1.png, uc1-2.png, uc1-3.png, uc1-4.png]
+  uc2:
+    title: "GPU capacity under burst load"
+    day: 1
+    status: "Not run on the cluster"
+    problem: "See what happens when more GPU replicas are asked for than there are GPUs, and how the platform reacts: queue, share, or add nodes."
+    example: "A retailer's chatbot traffic triples on Black Friday; the platform must either add GPU nodes in time or queue requests cleanly."
+    flows:
+      - name: "Single node: fixed GPUs, overflow waits"
+        nodes:
+          - {id: ts, label: "GPU time-slicing\n(optional, 4 → 8)", kind: platform, at: [1, 0]}
+          - {id: bt, label: "burst_test.py", kind: code, at: [0, 1]}
+          - {id: dep, label: "gpu-burst Deployment\n(free GPUs + 1)", kind: platform, at: [1, 1]}
+          - {id: run, label: "vLLM replicas\nRunning", kind: model, at: [2, 0.5]}
+          - {id: pend, label: "Overflow replica\nPending", kind: platform, at: [2, 1.6]}
+          - {id: res, label: "Results CSV", kind: data, at: [3, 1]}
+        steps:
+          - [ts, dep, "Optional: let 2 pods share each GPU, so the schedulable count doubles (no memory isolation)."]
+          - [bt, dep, "Scale the Deployment to one more replica than there are free GPUs."]
+          - [dep, run, "Replicas that get a GPU load the model and serve requests."]
+          - [dep, pend, "The last one stays Pending: Insufficient nvidia.com/gpu."]
+          - [run, res, "Send 200 requests; record latency per replica."]
+          - [pend, res, "Record the FailedScheduling reason."]
+      - name: "Multi-node: the autoscaler adds a GPU node"
+        nodes:
+          - {id: pod, label: "Pending GPU pod", kind: app, at: [0, 0]}
+          - {id: ca, label: "Cluster Autoscaler", kind: platform, at: [1, 0]}
+          - {id: ma, label: "MachineAutoscaler\n(min, max)", kind: platform, at: [2, 0]}
+          - {id: ms, label: "GPU MachineSet\n(1x L4 nodes)", kind: platform, at: [3, 0]}
+          - {id: node, label: "New GPU node", kind: platform, at: [3, 1]}
+          - {id: srv, label: "Pod scheduled\nand serving", kind: model, at: [2, 1]}
+        steps:
+          - [pod, ca, "A pod asks for a GPU that no node has free."]
+          - [ca, ma, "The autoscaler checks the GPU node group's limits."]
+          - [ma, ms, "It raises the replica count on the GPU MachineSet."]
+          - [ms, node, "The cloud creates a GPU machine; drivers install (several minutes)."]
+          - [node, srv, "The pod lands on the new node."]
+          - [srv, ca, "Later, when the node sits idle, the autoscaler removes it and the bill stops."]
+    badges:
+      rhoai: ["vLLM serving runtime template"]
+      openshift: ["Machine API (MachineSet)", "ClusterAutoscaler + MachineAutoscaler", "NVIDIA GPU operator ClusterPolicy (time-slicing)"]
+      other: ["NVIDIA GPU Operator"]
+      code: ["burst_test.py", "create-gpu-machineset.sh", "Time-slicing ConfigMap and patch"]
+    result: "Designed to show: on the single-node lab cluster the autoscaler has nothing to scale, so the extra replica stays Pending until a GPU frees up; optional time-slicing doubles schedulable GPUs from 4 to 8 for small models. On a multi-node cluster a GPU node joins during the burst and is removed afterwards."
+    lesson: "Know your capacity model before the peak: fixed GPUs mean queueing, autoscaling means minutes of delay plus cost. Plan warm capacity and queues; don't expect instant GPUs."
+    gotcha: "Time-slicing shares compute but not memory: two 8B models cannot share a 24 GB L4. Scale-out adds billed GPU nodes and can hit the cloud account's GPU quota."
+    shots: []
+  uc3:
+    title: "Self-service backup of an AI workload"
+    day: 1
+    status: "Not run on the cluster"
+    problem: "Let a tenant back up and restore their own AI workload (or VM) without admin rights to the backup system."
+    example: "An insurance data-science team snapshots its model store before a risky change and restores it themselves at 2 a.m., without opening a ticket."
+    flows:
+      - name: "Admin sets up backup once"
+        nodes:
+          - {id: adm, label: "Cluster admin", kind: person, at: [0, 0]}
+          - {id: oadp, label: "OADP operator\n(Velero)", kind: platform, at: [1, 0]}
+          - {id: dpa, label: "DataProtection-\nApplication", kind: platform, at: [2, 0]}
+          - {id: s3, label: "S3 bucket\n(backup location)", kind: data, at: [3, 0]}
+          - {id: sch, label: "Nightly Schedule\n(admin baseline)", kind: platform, at: [1, 1]}
+        steps:
+          - [adm, oadp, "Install OADP and store the cloud credentials."]
+          - [oadp, dpa, "Configure Velero, the node agent and the non-admin controller (nonAdmin: true)."]
+          - [dpa, s3, "The backup location becomes Available."]
+          - [adm, sch, "Add a nightly backup of the tenant namespace as a baseline."]
+      - name: "Tenant backs up and restores by themselves"
+        nodes:
+          - {id: ten, label: "Tenant admin\n(own namespace)", kind: person, at: [0, 1]}
+          - {id: wl, label: "AI workload\n(PVC, model, app)", kind: app, at: [1, 0]}
+          - {id: nab, label: "NonAdminBackup", kind: platform, at: [1, 1]}
+          - {id: nar, label: "NonAdminRestore", kind: platform, at: [1, 2]}
+          - {id: vel, label: "Velero (through the\nnon-admin controller)", kind: platform, at: [2, 1]}
+          - {id: s3b, label: "S3 bucket", kind: data, at: [3, 1]}
+        steps:
+          - [ten, nab, "Create a backup object in their own namespace (also every 6 hours by a CronJob)."]
+          - [nab, vel, "The controller turns it into a real Velero backup."]
+          - [vel, s3b, "Objects and volume data are stored."]
+          - [ten, nar, "After a loss, create a restore object."]
+          - [nar, vel, "Velero restores from that backup."]
+          - [vel, wl, "PVC, app and the stopped model come back; the marker file matches."]
+    badges:
+      rhoai: ["InferenceService (stopped, so no GPU) and serving runtime"]
+      openshift: ["OADP operator (Velero)", "NonAdminBackup / NonAdminRestore", "Namespace RBAC", "OpenShift Virtualization (VM path)"]
+      other: ["S3 object storage"]
+      code: ["Tenant RBAC and backup CronJob", "restore-test.sh"]
+    result: "Designed to show: a tenant backs up their namespace with a NonAdminBackup (phase InProgress → Completed), deletes the PVC, app and model, and restores it with a NonAdminRestore; the restore test prints \"data restored intact\" and the model comes back still stopped. Needs an S3 bucket, so it was not run."
+    lesson: "Self-service backup scales better than tickets, but keep an admin baseline schedule and practise restores; a backup you never restored is not proven."
+    gotcha: "The VM path needs OpenShift Virtualization on bare-metal nodes; the lab cloud node is not metal, so it backs up an AI workload instead. The OADP objects can only be validated after the operator is installed."
+    shots: []

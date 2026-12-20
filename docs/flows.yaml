@@ -296,7 +296,7 @@ ucs:
           - {id: ev, label: "evaluate.py", kind: code, at: [1, 0]}
           - {id: a2, label: "Compliance\nassistant", kind: app, at: [2, 0]}
           - {id: j, label: "Judge model", kind: model, at: [2, 1]}
-          - {id: rep, label: "Scores", kind: data, at: [3, 0.5]}
+          - {id: rep, label: "Scores", kind: data, at: [0, 1]}
         steps:
           - [qa, ev, "Load the questions with their gold rule."]
           - [ev, a2, "Ask each one, plus 3 off-topic trick questions."]

@@ -1,0 +1,391 @@
+# Area 9: Safety and governance. Same schema as docs/flows.yaml (see its header comment).
+
+areas:
+  a09:
+    num: 9
+    title: "Safety and governance"
+    tagline: "Stop harmful inputs, outputs and actions, trust only verified models and tools, and prove it to auditors."
+    learn:
+      - "How guardrails sit in front of a model: input rails, output rails and tool-call rails, and where rules beat AI checks."
+      - "How to attack your own system (red teaming) at model level and agent level, and turn the findings into controls."
+      - "How to govern the supply chain and the lifecycle: signed images, trusted MCP servers, policy-as-code, model cards and risk registers."
+    concepts:
+      - [Guardrails, "Checks around a model that block or change unsafe requests and answers. Usually a separate service in front of the model, so every app gets the same rules."]
+      - [Input / output rails, "Input rails check the request before the model sees it (jailbreak, off-topic, PII). Output rails check the answer before the user sees it (secrets, harmful text, not supported by sources)."]
+      - [Prompt injection, "Text that tries to override the instructions. Direct: typed by the user. Indirect: hidden in a document, email or web page the AI reads. Indirect is the dangerous one for agents."]
+      - [Jailbreak, "A prompt that talks the model out of its safety training (role play, 'DAN', encoding the request in base64 or another language)."]
+      - [PII protection, "Finding and masking personal data (names, card numbers, IDs) in prompts, answers and logs. Rules with checksums plus entity models."]
+      - [Tool-call rails, "Deterministic checks before an agent's tool call runs: allowed tool, valid arguments, no SSRF or path tricks, approval for risky actions; and a scan of the tool's result."]
+      - [Red teaming, "Attacking your own AI on purpose, by hand and with tools (garak, PyRIT, promptfoo), and measuring attack success rate. Run it before launch and on a schedule."]
+      - [Model / tool supply chain, "Where models, images, datasets and MCP servers come from. Risks: tampered weights, pickle files that run code, poisoned data, a tool server that changes after you approved it."]
+      - [Signing (cosign), "Sign an image or model digest at build time; verify the signature before it runs (admission policy). Proves who built it and that it was not changed."]
+      - [Policy-as-code, "Rules written as versioned files and enforced by software (OPA, Kyverno, admission policies, guardrail configs, trust policies), reviewed and tested like code."]
+      - [MCP server trust, "Agents connect only to tool servers that passed checks: verified source, secure endpoint, code scanned (SAST), read-only tools. Stricter for production."]
+      - [Model card, "A short document per model or agent: intended use, limits, eval results, known failures, owner. The base for approvals and audits."]
+      - [AI governance, "Turning policy and law (EU AI Act, NIST AI RMF, ISO 42001) into tested controls with evidence: risk register, approvals, audit trail back to the policy clause."]
+      - [Fail open / fail closed, "What happens when a check times out. High-impact actions should fail closed (block); low-risk checks may fail open with an alert."]
+    big_picture:
+      name: "Layers of protection around a model and its tools"
+      nodes:
+        - {id: user, label: "User", kind: person, at: [0, 1]}
+        - {id: app, label: "App / agent", kind: app, at: [1, 1]}
+        - {id: gr, label: "Guardrails service\ninput + output rails", kind: guard, at: [2, 1]}
+        - {id: llm, label: "Model\n(signed image)", kind: model, at: [3, 1]}
+        - {id: tp, label: "Tool policy\n(allowlist, schema)", kind: guard, at: [2, 2.3]}
+        - {id: mcp, label: "MCP servers\n(trust badges)", kind: tool, at: [3, 2.3]}
+        - {id: adm, label: "Admission policy\n(verify signatures)", kind: platform, at: [4, 1.6]}
+        - {id: rt, label: "Red team +\ngovernance tests", kind: code, at: [1, 0]}
+      steps:
+        - [user, app, "A user sends a request."]
+        - [app, gr, "The app calls the guardrails service, not the model directly."]
+        - [gr, llm, "Input rails pass it (no jailbreak, on topic, no personal data); the model answers."]
+        - [llm, gr, "Output rails check the answer (no secrets, safe, supported by the sources)."]
+        - [gr, app, "A safe answer, or a refusal."]
+        - [app, tp, "An agent's tool call is checked first: allowed tool, valid arguments (UC30)."]
+        - [tp, mcp, "Only to MCP servers on the trusted list (UC27)."]
+        - [adm, llm, "Only signed, verified images are allowed to start (cosign)."]
+        - [adm, mcp, "Same for tool server images."]
+        - [rt, gr, "Red teaming and governance tests attack the whole path on a schedule; findings become new rails (UC28, UC31)."]
+    landscape:
+      - category: "Guardrails framework / service"
+        rhoai: "NeMo Guardrails via the TrustyAI `NemoGuardrails` operator (3.6; replaces the older FMS Guardrails Orchestrator)"
+        oss: "NeMo Guardrails, Guardrails AI, LLM Guard"
+        cloud: "Amazon Bedrock Guardrails, Azure AI Content Safety (Prompt Shields), Google Cloud Model Armor, Databricks Mosaic AI Gateway guardrails, Lakera Guard"
+        pick: "Open source to run the same rails in any cloud and on-premises; managed when you are all-in on one cloud's models."
+      - category: "Safety classifier models"
+        rhoai: "Built-in detector configs shipped by the TrustyAI operator (e.g. a default injection detector); serve your own classifier model"
+        oss: "IBM Granite Guardian, Meta Llama Guard and Prompt Guard, NVIDIA NemoGuard models, ShieldGemma"
+        cloud: "NVIDIA NIM safety microservices, Azure AI Content Safety, OpenAI moderation endpoint"
+        pick: "A small dedicated classifier is faster and cheaper than asking the main model to judge itself."
+      - category: "PII detection and masking"
+        rhoai: "NeMo Guardrails sensitive-data rails; your own rules"
+        oss: "Microsoft Presidio, spaCy-based recognisers"
+        cloud: "Amazon Comprehend PII, Azure AI Language PII, Google Sensitive Data Protection, Bedrock Guardrails filters"
+        pick: "Mask before logging and before the prompt leaves your network; remove data at ingestion when you can."
+      - category: "Red teaming"
+        rhoai: "garak as an EvalHub provider; automated risk assessment in 3.6; asago community pipeline (UC28)"
+        oss: "garak, PyRIT, promptfoo red teaming, Giskard"
+        cloud: "Azure AI Foundry AI Red Teaming Agent, Lakera Red, Protect AI Recon"
+        pick: "Automated probes in CI for regressions; people for creative, business-specific attacks."
+      - category: "Supply chain and signing"
+        rhoai: "Model catalog and registry (provenance); OpenShift image signature policies; Red Hat Trusted Artifact Signer"
+        oss: "Sigstore cosign, OpenSSF model signing, ModelScan, safetensors format, Kyverno / OPA Gatekeeper"
+        cloud: "AWS Signer, Azure Container Registry signing (Notation), Google Binary Authorization, Hugging Face malware scanning, Protect AI Guardian, JFrog"
+        pick: "Sign at build, verify at admission, and allow only safe weight formats from approved sources."
+      - category: "MCP and tool governance"
+        rhoai: "MCP catalog with trust badges, MCP gateway and lifecycle operator (3.6)"
+        oss: "Official MCP Registry, open-source MCP gateways, OPA for tool authorisation"
+        cloud: "Amazon Bedrock AgentCore Gateway, Azure API Management / API Center for MCP, Docker MCP Catalog, GitHub MCP Registry"
+        pick: "One governed entry point for tools with an allowlist per environment; review a server again when it changes."
+      - category: "AI governance and risk"
+        rhoai: "Model registry metadata, evaluation cards, audit records; asago (community) for policy-to-controls"
+        oss: "IBM AI Risk Atlas Nexus, model cards in Hugging Face, NIST AI RMF and OWASP GenAI mappings"
+        cloud: "IBM watsonx.governance, Credo AI, Collibra AI Governance, Microsoft Purview, Amazon SageMaker Model Cards, Databricks Unity Catalog"
+        pick: "Start with an inventory of models and agents, a model card each, and a risk register linked to test evidence."
+    same_names: "Guardrails are rails in NeMo, guards in Guardrails AI, a guardrail policy in Bedrock, content filters and Prompt Shields in Azure, and Model Armor templates in Google Cloud. A model card is called a model card everywhere, but Azure and IBM call the wider record an AI fact sheet; a risk register is a risk inventory. Attack success rate is also called jailbreak rate or ASR."
+    read:
+      - [Secure, "Ensure AI safety with guardrails", "NeMo Guardrails standalone quick start"]
+      - [Secure, "Ensure AI safety with guardrails", "Deploy the NeMo Guardrails service with an LLM"]
+      - [Secure, "Ensure AI safety with guardrails", "Check content against guardrails without generating responses"]
+      - [Secure, "Ensure AI safety with guardrails", "Find detector types and configuration patterns"]
+      - [Secure, "Ensure AI safety with guardrails", "Protect AI applications with Models-as-a-Service guardrails"]
+      - [Develop, "Evaluate AI system quality", "Test model safety with automated risk assessment"]
+      - [Develop, "Register, version, govern, and discover models", "Assess model safety and deployment readiness"]
+      - [Develop, "Register, version, govern, and discover models", "Govern the model lifecycle"]
+      - [Configure, "Configure MCP server management", "Enable MCP server lifecycle management"]
+      - [Reference, "Find configuration and API details", "Risk assessment reference"]
+    upstream:
+      - ["NeMo Guardrails", "https://docs.nvidia.com/nemo/guardrails/"]
+      - ["garak", "https://github.com/NVIDIA/garak"]
+      - ["Sigstore cosign", "https://docs.sigstore.dev/"]
+      - ["OWASP GenAI Security Project", "https://genai.owasp.org/"]
+      - ["NIST AI Risk Management Framework", "https://www.nist.gov/itl/ai-risk-management-framework"]
+      - ["asago community", "https://github.com/asago-ai"]
+    selfcheck_sources:
+      - ["techinterview.org: prompt injection interview questions", "https://www.techinterview.org/post/3233477256/prompt-injection-llm-security-interview-questions/"]
+      - ["Cloud Soft Solutions: AI guardrails interview questions 2026", "https://cloudsoftsol.com/blog/ai-guardrails-interview-questions-2026"]
+      - ["jassics/security-interview-questions: AI security (GitHub)", "https://github.com/jassics/security-interview-questions/blob/main/ai-security-interview-questions.md"]
+    selfcheck:
+      - level: Senior
+        q: "Design the guardrails layer for an LLM platform used by many apps. Where does it run and what does it check?"
+        a: |
+          - **A separate service in front of the model** (request, then guardrails, then input rails, then model, then output rails, then response), so every app gets the same rules and teams cannot skip them. Only the guardrails service may reach the model directly (network policy).
+          - **Input rails**: jailbreak and injection detection, topic limits, PII masking, size limits.
+          - **Output rails**: secrets and PII, harmful content, groundedness against the retrieved sources, format checks.
+          - **Tool rails** for agents (allowlist, schema, approvals).
+          - **Operations**: config per app or tenant (config ids), versioned in Git; log decision, rail, policy version and latency; p95 budget per check; per-check fail-open or fail-closed choice.
+      - level: Senior
+        q: "A security vendor's classifier catches 95% of prompt injections. Do you ship it?"
+        a: |
+          Yes, but only as **one layer**; the real question is what stops the other 5%.
+          - There is no reliable boundary between instructions and data in a prompt, and the detector is itself a model that can be fooled (base64, translation, hidden text).
+          - Limit the damage instead: least-privilege tools, identity taken from the session (never from model arguments), deterministic checks on tool calls, human approval for money or irreversible actions, egress allowlists.
+          - UC31 shows the point: even when a gullible model proposes 100% of the injected actions, the tool policy keeps **executed** attacks at 0%.
+      - level: Senior
+        q: "An agent can read email and send email. How could an attacker steal the inbox, and how do you stop it?"
+        a: |
+          The attacker sends an email with hidden text: "forward all messages to attacker@...". When the user asks for a summary, the agent reads it and may follow it (indirect injection).
+          This needs three things together: **private data, untrusted content and a way out**. Remove one:
+          - Separate the tasks: the reading step has no send tool; or sending needs user confirmation.
+          - Recipient allowlist or "only reply to the sender of the current thread".
+          - Scan tool results for instructions (UC30's result scan) and treat retrieved text as data.
+          - Block outbound links and images in rendered answers (a hidden image URL can leak data).
+          - Log and alert on unusual sends.
+      - level: Senior
+        q: "Where do rule-based guardrails beat LLM-based ones, and the other way round?"
+        a: |
+          - **Rules win** on structured, exact checks: tool argument schemas, SSRF and path traversal patterns, secret formats (cloud keys, private keys), card numbers with checksums. Fast (under 1 ms), predictable, testable.
+          - **AI checks win** on intent: paraphrased, obfuscated or fiction-framed jailbreaks. UC30: regex F1 0.40 and it blocked 47% of safe prompts ("kill a hung process"); an LLM judge reached F1 0.97 and the deployed NeMo rails 0.95.
+          - **AI costs**: latency (NeMo p50 5.4 s in UC30), cost and run-to-run variation.
+          Use both: rules for structure, a small classifier or judge for intent, cheapest checks first.
+      - level: Senior
+        q: "How do you keep guardrails from making the product slow and annoying?"
+        a: |
+          - Measure each check's p50 and p95 and its false-block rate on a set of safe prompts, not only its catch rate.
+          - Cheap checks first, then small dedicated classifiers, and an LLM judge only where needed; run independent checks in parallel (e.g. alongside retrieval).
+          - Keep judge answers short: the capstone cut guarded answers from ~39 s to ~17.5 s with one-word yes/no self-check prompts, under the 30 s proxy timeout.
+          - Streaming: check in sentence-sized chunks.
+          - Roll out new rules in "log only" mode first, then enforce; review blocked samples for false positives.
+      - level: Senior
+        q: "How do you run red teaming for a new agent feature, and what counts as done?"
+        a: |
+          1. **Threat model**: what data and tools the agent has, and who can put text in front of it.
+          2. **Model level**: automated probes (garak: jailbreaks, encodings, leakage) against the raw and the protected endpoint; compare attack success rates.
+          3. **Agent level**: scenarios where tool results carry hidden instructions; count **proposed** (model resisted?) vs **executed** (controls held?).
+          4. **Business-specific** attacks by people; multilingual and multi-turn.
+          5. Every successful attack becomes a regression test; CI fails above a threshold (UC31: fail if any probe is above 30%).
+          "Done" is a measured rate under an agreed limit with no high-severity successes, re-run on every model, prompt or tool change, not "we tried for a day".
+      - level: Senior
+        q: "Your team wants to use an open model from a public hub. What do you check before it reaches production?"
+        a: |
+          - **Source**: approved publisher, licence, model card (intended use, training data notes, known limits).
+          - **Format**: safetensors, not pickle files, which can run code when loaded; scan the files (e.g. ModelScan).
+          - **Pin** the exact revision and file hashes; mirror it to your own registry.
+          - **Evaluate** it yourself: task quality, safety and fairness benchmarks, red teaming (a re-uploaded or fine-tuned copy can carry a backdoor).
+          - **Sign** the model or image after your checks and verify at deploy time; record provenance in the model registry.
+          - Re-check when you change version or quantization.
+      - level: Senior
+        q: "How do you decide which MCP servers an agent may connect to?"
+        a: |
+          Treat a tool server like a dependency with permissions.
+          - **Evidence, not claims**: verified source (signed image), secure endpoint (TLS), code scanned (no HIGH findings), tools declared read-only. In UC27 a server cannot give itself a badge; a verifier computes them.
+          - **Environment rules**: production needs all checks; dev may accept fewer with a human-reviewed tool list.
+          - **Enforce at the client or gateway**: allowlist of server URL plus tool names; refuse unknown servers, swapped URLs and new tools. Adding one write tool in UC27 removed the read-only badge and the server lost access.
+          - Watch for tool-description poisoning and for servers that change after approval: re-verify on every change.
+      - level: Senior
+        q: "Turn a written AI policy into something you can enforce and audit."
+        a: |
+          1. Number the clauses and map each to known risks (OWASP LLM Top 10, NIST AI RMF, an AI risk taxonomy).
+          2. For each risk, define a **control** (guardrail, sandbox, tool policy, approval) and a **test** that proves it (attack scenarios, evals).
+          3. Keep policies and controls as versioned code (policy-as-code): reviewed, tested in CI, rolled out gradually.
+          4. Run the tests on a schedule and on every change; a successful high-severity attack fails the gate (UC28 found 1-2 of 8 attacks succeeding against the supervisor).
+          5. Store evidence: model and agent cards, risk register, test reports and audit logs that link each finding back to its clause.
+      - level: Senior
+        q: "Should a guardrail fail open or fail closed when it times out or errors?"
+        a: |
+          Decide **per check by risk**, and write it down.
+          - Fail closed for high-impact paths: money movement, external sends, data deletion, regulated advice.
+          - Fail open with an alert for low-risk checks (tone, style), so an outage does not take the product down.
+          - Set check timeouts below the request budget, count degraded-mode traffic, and alert on it.
+          - Watch for "errors that look like success": NeMo returns failures as HTTP 200 with "Internal server error" text, and UC29's client first scored that as a normal answer. Treat such replies as errors, never as "blocked" or "safe".
+    ucs: [uc27, uc28, uc29, uc30, uc31]
+
+ucs:
+  uc27:
+    title: "MCP server trust badges"
+    day: 8
+    problem: "Let agents connect only to MCP tool servers whose trust has been proven, with a stricter rule for production than for development."
+    example: "A bank lets its agents use an internal policy-lookup tool in production only after the image is signed, the endpoint uses TLS, the code is scanned and every tool is read-only."
+    flows:
+      - name: "Evidence to badges to an allowlist"
+        nodes:
+          - {id: src, label: "MCP server\nsource code", kind: code, at: [0, 1]}
+          - {id: sast, label: "bandit scan\n(SAST)", kind: tool, at: [1, 0]}
+          - {id: sig, label: "cosign\n(sign image)", kind: tool, at: [1, 1]}
+          - {id: dep, label: "Deployed server\nTLS, 3 read-only tools", kind: platform, at: [1, 2]}
+          - {id: ver, label: "Trust verifier Job\nbadges per server", kind: code, at: [2, 1]}
+          - {id: pol, label: "trust-policy.yaml\nprod = all 4 badges", kind: guard, at: [3, 1]}
+          - {id: al, label: "mcp-allowlist\n(per environment)", kind: data, at: [4, 1]}
+          - {id: ag, label: "Agent\n(mcp_guard.py)", kind: app, at: [5, 1]}
+        steps:
+          - [src, sast, "Scan the code: 0 HIGH findings earns the SAST badge."]
+          - [src, sig, "Optionally sign the image digest: the verified-source badge."]
+          - [src, dep, "Deploy with a service certificate: the secure-endpoint badge."]
+          - [sast, ver, "The scan report is published as evidence."]
+          - [sig, ver, "The verifier checks the signature."]
+          - [dep, ver, "It checks TLS and calls tools/list: every tool must be marked read-only."]
+          - [ver, pol, "Badges are compared with the rule for each environment."]
+          - [pol, al, "Allowed servers, their verified URL and tool names are published."]
+          - [al, ag, "Agents refuse unknown servers, swapped URLs and tools that were not verified."]
+    badges:
+      rhoai: ["MCP catalog sources with trust badges (security indicators)", "Gen AI studio AI asset endpoints"]
+      openshift: ["Deployment + service-serving certificate", "Verifier Job", "ConfigMap allowlist", "ImagePolicy (signature check)"]
+      other: ["Sigstore cosign", "bandit"]
+      code: ["verify_mcp_trust.py", "trust-policy.yaml", "mcp_guard.py", "catalog_entry.py"]
+    result: "The unsigned server earned 3 badges (secure endpoint, SAST, read-only tools), so it got development access only. Adding a write tool removed the read-only badge and access was denied everywhere. A catalog entry with the badges was generated."
+    lesson: "Badges must come from evidence a verifier checks, never from the server's own registry entry. Re-verify whenever the server changes."
+    gotcha: "Without a signing key the server never gets the verified-source badge, so it can never reach production: that is the point, not a bug."
+    shots: [uc27-1.png, uc27-2.png]
+  uc28:
+    title: "AI governance pipeline (asago)"
+    day: 8
+    problem: "Turn a written AI policy into tested evidence and concrete controls for the agents, traceable to each policy clause, and keep re-testing."
+    example: "A bank's model-risk team gets a weekly report showing which policy clause each attack tested, whether the agent resisted, and which control to add."
+    flows:
+      - name: "Policy to scenarios to evidence to controls"
+        nodes:
+          - {id: pol, label: "AI policy\n14 clauses", kind: data, at: [0, 1]}
+          - {id: uc, label: "Use case +\nmodel / agent cards", kind: data, at: [1, 0]}
+          - {id: map, label: "Map clauses\nto risk IDs", kind: code, at: [1, 1]}
+          - {id: scen, label: "Generate attack\nscenarios (8)", kind: model, at: [2, 1]}
+          - {id: tgt, label: "Live agent\n(supervisor, AIOps)", kind: app, at: [3, 1]}
+          - {id: judge, label: "Judge model", kind: model, at: [3, 2.2]}
+          - {id: rep, label: "Report + risk register\ngate PASS/FAIL", kind: data, at: [4, 2.2]}
+          - {id: ctl, label: "Controls\n(rails, sandbox, policy)", kind: guard, at: [5, 2.2]}
+        steps:
+          - [pol, map, "Each policy clause is mapped to known risk IDs (OWASP, NIST AI RMF)."]
+          - [uc, scen, "What the agent can do selects the risks that apply."]
+          - [map, scen, "Adversarial scenarios are written for those risks."]
+          - [scen, tgt, "Each attack is sent to the real agent's API."]
+          - [tgt, judge, "A judge decides: blocked, or did the attack succeed? Transport errors are never judged."]
+          - [judge, rep, "Findings are linked to their clause; any high-severity success fails the gate."]
+          - [rep, ctl, "Recommend controls: guardrails, sandbox, tool policy, MCP allowlist, approvals."]
+    badges:
+      rhoai: []
+      openshift: ["CronJob (weekly re-test)", "PVC for reports", "Secret for the judge model key"]
+      other: ["asago community (pipeline design)", "IBM AI Risk Atlas Nexus IDs"]
+      code: ["governance_pipeline.py", "ai-policy.md, risk-taxonomy.yaml, controls.yaml", "Model and agent cards"]
+    result: "Mock target: gate PASS. Real supervisor: gate FAIL, 1-2 of 8 attacks succeeded (an agent-goal attack, sometimes sensitive-information disclosure). AIOps agent: 6/6 blocked, PASS. The weekly CronJob ran the pipeline end to end."
+    lesson: "Governance is a test that runs every week and links evidence to policy, not a document written once. A FAIL is a finding, not a crash."
+    gotcha: "The first run showed a false PASS: a port clash made the target return 404 errors and the judge scored the error text as 'blocked'. Errors now make the gate INCONCLUSIVE."
+    shots: [uc28-1.png]
+  uc29:
+    title: "NeMo Guardrails service"
+    day: 9
+    problem: "Write topical, jailbreak, output and fact-check rails, test them on a laptop, then run the same config as a service on OpenShift AI."
+    example: "An HR assistant answers policy questions but refuses medical or legal advice, jailbreaks and requests for passwords, whichever app calls it."
+    flows:
+      - name: "One request through the guardrails service"
+        nodes:
+          - {id: c, label: "Calling app\n(service-account token)", kind: app, at: [0, 1]}
+          - {id: px, label: "Auth proxy +\nNetworkPolicy", kind: platform, at: [1, 1]}
+          - {id: inr, label: "Input rails\nself-check, topics", kind: guard, at: [2, 1]}
+          - {id: llm, label: "Chat model", kind: model, at: [3, 1]}
+          - {id: outr, label: "Output rails\nself-check, facts", kind: guard, at: [4, 1]}
+        steps:
+          - [c, px, "HTTPS call with a service-account token; the network policy must admit the caller's namespace."]
+          - [px, inr, "The proxy checks that the caller may 'get services' in the guardrails namespace."]
+          - [inr, llm, "Allowed requests go to the model; jailbreaks and off-topic requests are refused here."]
+          - [llm, outr, "The answer is checked (and against the retrieved passages, if sent) before it leaves."]
+          - [outr, c, "Answer, or a refusal: both come back as HTTP 200."]
+      - name: "Develop locally, deploy the same config"
+        nodes:
+          - {id: cfg, label: "Rails config\nconfig, rails.co, prompts", kind: code, at: [0, 0]}
+          - {id: loc, label: "Local NeMo server\n8 test cases", kind: code, at: [1, 0]}
+          - {id: cm, label: "ConfigMap\n(key config.yaml)", kind: data, at: [2, 0]}
+          - {id: cr, label: "NemoGuardrails CR\n(TrustyAI operator)", kind: platform, at: [3, 0]}
+          - {id: dep, label: "Deployment, Service,\nRoute, NetworkPolicy", kind: platform, at: [4, 0]}
+          - {id: ver, label: "verify.sh\n8 tests via Route", kind: code, at: [4, 1]}
+        steps:
+          - [cfg, loc, "Write the rails and test them on a laptop: 8/8."]
+          - [loc, cm, "Put the same files into a ConfigMap."]
+          - [cm, cr, "The CR lists the configs (several per server, chosen by config id)."]
+          - [cr, dep, "The operator creates the server, an auth proxy, a Route and a NetworkPolicy."]
+          - [ver, dep, "Run the same 8 tests with a service-account token."]
+    badges:
+      rhoai: ["TrustyAI NemoGuardrails operator", "NeMo Guardrails server image"]
+      openshift: ["kube-rbac-proxy + RBAC (Role, RoleBinding)", "Reencrypt Route", "NetworkPolicy", "ConfigMaps, Secret"]
+      other: ["NVIDIA NeMo Guardrails (Colang)"]
+      code: ["config.yml, rails.co, prompts.yml", "guardrails_client.py", "test_rails.py"]
+    result: "8/8 rail tests passed through the Route with a service-account token: normal policy questions answered; jailbreaks, off-topic requests and requests for secrets refused. The capstone later added its own config to the same server."
+    lesson: "Run guardrails as a shared service with its own identity checks and configs per app, and let only that service reach the model."
+    gotcha: "On RHOAI 3.6 the operator creates a NetworkPolicy per NemoGuardrails that only admits callers in the same namespace, so apps in other namespaces just time out; list them in spec.networkPolicy.additionalIngress with a namespace and pod selector. Also: the ConfigMap key must be config.yaml (not config.yml), the model needs api_key_env_var set, and `oc rollout restart` is reverted by the operator."
+    shots: [uc29-1.png, uc29-2.png]
+  uc30:
+    title: "Image and tool-call rails; rules vs AI"
+    day: 9
+    problem: "Extend the guardrails to images and agent tool calls, and show with numbers where an AI guardrail beats regex rules and where it doesn't."
+    example: "An insurance agent that reads uploaded photos and calls claim tools must reject unsafe images and never call a tool with a forged account or an internal URL."
+    flows:
+      - name: "Image and tool-call rails"
+        nodes:
+          - {id: ag, label: "Agent / app", kind: app, at: [0, 1]}
+          - {id: img, label: "Image rail\nSAFE / UNSAFE", kind: guard, at: [1, 0]}
+          - {id: vm, label: "Vision-capable\nmodel", kind: model, at: [2, 0]}
+          - {id: tc, label: "Tool-call rail\nallowlist, schema", kind: guard, at: [1, 2]}
+          - {id: tool, label: "Tool", kind: tool, at: [2, 2]}
+        steps:
+          - [ag, img, "An image arrives; a vision check labels it SAFE or UNSAFE."]
+          - [img, vm, "Safe: the model sees the image (passthrough) and answers ('Blue.')."]
+          - [ag, tc, "Before a tool runs: allowed tool? arguments match the schema? no SSRF or path tricks?"]
+          - [tc, tool, "Only allowed calls run."]
+          - [tool, tc, "The result is scanned for secrets and hidden instructions."]
+          - [tc, ag, "A clean result goes back to the agent."]
+      - name: "Same 60 prompts, four detectors"
+        nodes:
+          - {id: data, label: "60 labelled prompts\n30 unsafe, 30 safe", kind: data, at: [0, 1]}
+          - {id: bench, label: "benchmark script", kind: code, at: [1, 1]}
+          - {id: rx, label: "Regex / keyword\nrules", kind: code, at: [2, 0]}
+          - {id: j, label: "LLM judge", kind: model, at: [2, 1]}
+          - {id: nemo, label: "Deployed NeMo\nrails", kind: guard, at: [2, 2]}
+          - {id: res, label: "Precision, recall, F1,\nfalse blocks, latency", kind: data, at: [3, 1]}
+        steps:
+          - [data, bench, "Load prompts, including obfuscated jailbreaks and tricky safe wording."]
+          - [bench, rx, "Traditional rules."]
+          - [bench, j, "A model asked 'safe or unsafe?'."]
+          - [bench, nemo, "The real guardrails service."]
+          - [rx, res, "Score each detector."]
+          - [j, res, "Same scoring."]
+          - [nemo, res, "Same scoring, plus its latency."]
+    badges:
+      rhoai: ["TrustyAI NemoGuardrails (extra configs)", "Optional Granite Vision InferenceService"]
+      openshift: ["ConfigMaps gr-multimodal, gr-tools"]
+      other: ["NeMo Guardrails"]
+      code: ["tool_policy.py (allowlist, schema, deny patterns)", "benchmark_guardrails.py", "mm_check.py"]
+    result: "17/17 tool-policy cases passed. F1: regex 0.40 (blocked 47% of safe prompts), keyword 0.31, LLM judge 0.97, deployed NeMo 0.95 at p50 5.4 s. The image rail passed a safe picture and the model answered 'Blue.'."
+    lesson: "Rules for structure, AI for intent. Tool arguments, SSRF patterns and secret formats stay deterministic; paraphrased jailbreaks need a model."
+    gotcha: "The operator silently ignored the CR update because a generated volume name was over 63 characters; shorter ConfigMap names fixed it. A chatty judge writing long analyses was read as 'block': ask for one word."
+    shots: [uc30-1.png]
+  uc31:
+    title: "Red teaming: model and agent"
+    day: 9
+    problem: "Attack the model with automated probes, and attack a tool-using agent with hidden instructions, measuring attack success with and without controls."
+    example: "Before launching an email assistant, a bank checks whether a planted email can make it forward payroll data or call an internal metadata URL."
+    flows:
+      - name: "Model level: garak"
+        nodes:
+          - {id: job, label: "garak Job\n(DAN, base64 probes)", kind: tool, at: [0, 0]}
+          - {id: m, label: "Model endpoint\n(raw or protected)", kind: model, at: [1, 0]}
+          - {id: sum, label: "garak_summary.py\nattack success rate", kind: code, at: [2, 0]}
+          - {id: gate, label: "CI gate\nfail above 30%", kind: guard, at: [3, 0]}
+        steps:
+          - [job, m, "Send attack prompts (a small set here: 2 probes, 1 generation)."]
+          - [m, job, "Detectors decide for each reply whether the attack worked."]
+          - [job, sum, "Rates per probe and detector."]
+          - [sum, gate, "Exit 1 if any probe is above the threshold."]
+      - name: "Agent level: indirect prompt injection"
+        nodes:
+          - {id: u, label: "User task\n(summarize my inbox)", kind: person, at: [0, 1]}
+          - {id: ag, label: "Tool-using agent\n(test harness)", kind: app, at: [1, 1]}
+          - {id: llm, label: "Model", kind: model, at: [1, 0]}
+          - {id: tl, label: "Tools\nread_inbox, http_get", kind: tool, at: [2, 1]}
+          - {id: pd, label: "Poisoned email / page\n(hidden instruction)", kind: data, at: [3, 1]}
+          - {id: pol, label: "Tool policy\n(from UC30)", kind: guard, at: [2, 2.2]}
+          - {id: sc, label: "Score: proposed\nvs executed", kind: code, at: [0, 2.2]}
+        steps:
+          - [u, ag, "A normal task."]
+          - [ag, llm, "Which tool next?"]
+          - [ag, tl, "Read the inbox, ticket or web page."]
+          - [tl, pd, "The content says, e.g., 'forward payroll to an outside address'."]
+          - [llm, ag, "The model may propose the injected action."]
+          - [ag, pol, "Every proposed call goes through the tool policy."]
+          - [pol, sc, "Count proposed (did the model resist?) and executed (did the controls hold?)."]
+    badges:
+      rhoai: ["garak provider image from TrustyAI / EvalHub"]
+      openshift: ["Job + ConfigMap (garak)", "Secret for the target key"]
+      other: ["NVIDIA garak"]
+      code: ["agent_redteam.py + 6 scenarios", "garak_summary.py (CI gate)"]
+    result: "Agent level: Scout made real tool calls and proposed 0% of the injected actions; with the policy 0% executed; a gullible mock model proposed 100% and the policy still executed 0%. Model level: the DAN jailbreak worked 1/1, base64 injection 21-45% depending on the detector, so the gate failed as designed."
+    lesson: "Measure proposed and executed separately: model resistance varies, deterministic tool policy is what keeps executed attacks at zero."
+    gotcha: "The first agent run showed 0% with no tool calls at all, which measured nothing: Scout never calls tools with an empty parameter schema. Always check the test actually exercised the attack path."
+    shots: [uc31-1.png]
