@@ -1,5 +1,32 @@
 # Red Hat AI 3.6: 10-day hands-on labs and a production sample app
 
+## Learning pages: start here
+
+Visual study pages for 11 AI-platform areas (serving, gateways, RAG and agents, evaluation, safety,
+observability, ...). Each page has plain-words concepts, flow diagrams for every lab, an industry
+landscape (open source and cloud alternatives), an RHOAI 3.6 reading list and 10 senior interview Q&As.
+The pages are plain HTML files that open offline in any browser, with no server or install needed.
+
+```bash
+git clone https://github.com/svalluru/rhoai-learning-path.git
+cd rhoai-learning-path
+open learning/index.html          # macOS   (Linux: xdg-open learning/index.html, Windows: start learning\index.html)
+```
+
+`learning/index.html` lists the areas in suggested study order; each area page links back to it.
+Lab screenshots on the pages come from `docs/walkthrough-shots/`, so open the files from inside the clone.
+
+To rebuild the pages after editing their sources (`docs/flows.yaml` and `docs/flows/aNN.yaml`):
+
+```bash
+python3 -m pip install pyyaml                     # once
+python3 tools/build_usecases_page.py              # all areas + index -> learning/
+python3 tools/build_usecases_page.py a03          # one area
+python3 tools/build_usecases_page.py --check      # validate (reading-list check also needs pypdf + the RHOAI PDFs)
+```
+
+## The labs
+
 Scripts, manifests, and data for every use case in [RHOAI3.6_plan](RHOAI3.6_plan)
 (38 use cases over 10 days), plus a production-grade sample app,
 [`prod-app/`](prod-app/), that the Day 10 capstone runs end to end. Everything is set up
