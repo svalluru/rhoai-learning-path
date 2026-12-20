@@ -157,7 +157,45 @@ def landscape_table(rows: list[dict]) -> str:
 
 
 def md(s: str) -> str:
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(s))
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(s))
+    return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
+
+
+def md_block(text: str) -> str:
+    """Paragraphs, '- ' bullet lists and '1. ' numbered lists."""
+    out, kind = [], None
+    for line in text.strip().splitlines():
+        m_ul, m_ol = re.match(r"\s*-\s+(.*)", line), re.match(r"\s*\d+\.\s+(.*)", line)
+        new = "ul" if m_ul else "ol" if m_ol else None
+        if new != kind:
+            if kind:
+                out.append(f"</{kind}>")
+            if new:
+                out.append(f"<{new}>")
+            kind = new
+        if new:
+            out.append(f"<li>{md((m_ul or m_ol).group(1))}</li>")
+        elif line.strip():
+            out.append(f"<p>{md(line.strip())}</p>")
+    if kind:
+        out.append(f"</{kind}>")
+    return "".join(out)
+
+
+def selfcheck_block(items: list, sources: list) -> str:
+    qa = []
+    for i, it in enumerate(items, 1):
+        if isinstance(it, str):
+            it = {"q": it, "a": "", "level": ""}
+        lvl = it.get("level", "")
+        tag = f'<span class="lvl lvl-{lvl.lower()}">{esc(lvl)}</span>' if lvl else ""
+        body = md_block(it["a"]) if it.get("a") else '<p class="muted">Answer not written yet.</p>'
+        qa.append(f'<details class="qa"><summary><span class="qn">Q{i}</span>{tag}{esc(it["q"])}</summary>'
+                  f'<div class="ans">{body}</div></details>')
+    src = "".join(f'<li><a href="{esc(u)}">{esc(n)}</a></li>' for n, u in sources)
+    src_html = (f'<p class="note">Questions chosen from common topics on these interview-prep sites; '
+                f'answers written for this page and tied to the labs:</p><ul class="note">{src}</ul>') if src else ""
+    return "".join(qa) + src_html
 
 
 CSS = """
@@ -193,6 +231,14 @@ h4{margin:14px 0 6px}.badges{display:grid;gap:4px}.brow{font-size:14px}.bdg{disp
 th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}th{background:var(--side)}
 code{background:var(--side);padding:0 4px;border-radius:3px}.note{color:var(--muted);font-size:13px}
 .read li{margin:3px 0}.hide{display:none}
+.qa{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--bg)}
+.qa>summary{cursor:pointer;padding:10px 14px;font-weight:600;list-style:none;display:flex;gap:10px;align-items:baseline}
+.qa>summary::-webkit-details-marker{display:none}
+.qa>summary::before{content:"▶";color:var(--accent);font-size:12px;transition:transform .15s;display:inline-block}
+.qa[open]>summary::before{transform:rotate(90deg)}
+.qn{color:var(--accent);font-weight:700}.lvl{font-size:11px;font-weight:700;border-radius:10px;padding:1px 8px;color:#fff;white-space:nowrap}
+.lvl-basic{background:#3e8635}.lvl-intermediate{background:#c58c00}.lvl-senior{background:#a2006f}
+.ans{padding:2px 18px 10px 38px;border-top:1px solid var(--line)}.ans p{margin:8px 0}.ans li{margin:3px 0}
 """
 
 JS = """
@@ -200,6 +246,8 @@ const q=document.getElementById('q');q&&q.addEventListener('input',()=>{const v=
 document.querySelectorAll('.card').forEach(c=>c.classList.toggle('hide',!!v&&!c.dataset.text.includes(v)&&!c.id.includes(v)))});
 document.getElementById('toggle').addEventListener('click',e=>{e.preventDefault();const cs=[...document.querySelectorAll('.card')];
 const open=cs.some(c=>!c.open);cs.forEach(c=>c.open=open)});
+document.getElementById('qa-all').addEventListener('click',e=>{e.preventDefault();const qs=[...document.querySelectorAll('.qa')];
+const open=qs.some(q=>!q.open);qs.forEach(q=>q.open=open)});
 """
 
 
@@ -210,14 +258,14 @@ def area_page(aid: str, a: dict, ucs: dict) -> str:
     read = "".join(f'<li><b>{esc(g)} guide</b> ({esc(GUIDE_FILES.get(g, ""))}) → {esc(ch)} → <i>{esc(sec)}</i></li>'
                    for g, ch, sec in a["read"])
     up = "".join(f'<li><a href="{esc(u)}">{esc(n)}</a></li>' for n, u in a.get("upstream", []))
-    selfcheck = "".join(f"<li>{esc(x)}</li>" for x in a["selfcheck"])
+    selfcheck = selfcheck_block(a["selfcheck"], a.get("selfcheck_sources", []))
     nav_ucs = " ".join(f'<a href="#{u}">UC{u[2:]}</a>' for u in a["ucs"])
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Area {a["num"]}: {esc(a["title"])}</title><style>{CSS}</style></head><body>
 <header><h1>Area {a["num"]}: {esc(a["title"])}</h1><p class="tag">{esc(a["tagline"])}</p></header>
 <nav><a href="#learn">What you'll learn</a><a href="#concepts">Concepts</a><a href="#big">Big picture</a>
-<a href="#ucs">Use cases</a>{nav_ucs}<a href="#landscape">Industry landscape</a><a href="#read">Read</a><a href="#check">Self-check</a>
+<a href="#ucs">Use cases</a>{nav_ucs}<a href="#landscape">Industry landscape</a><a href="#read">Read</a><a href="#check">Interview Q&amp;A</a>
 <a href="#" id="toggle">Expand/collapse all</a><input id="q" placeholder="Filter use cases…"></nav>
 <main>
 <h2 id="learn">What you'll learn</h2><ul class="learn">{learn}</ul>
@@ -232,7 +280,7 @@ Box colours show the role of each part.</p>{legend()}
 {landscape_table(a["landscape"])}<p><b>Same concept, different names:</b> {esc(a["same_names"])}</p>
 <h2 id="read">Read next</h2><p>RHOAI 3.6 guides (in <code>~/Downloads/rhoai36/</code>):</p><ul class="read">{read}</ul>
 <p>Upstream docs:</p><ul class="read">{up}</ul>
-<h2 id="check">Self-check</h2><p>Can you answer these without looking? They're typical interview questions for this area.</p><ol>{selfcheck}</ol>
+<h2 id="check">Interview questions</h2><p>Try to answer each one out loud first, then click the arrow to check. <a href="#" id="qa-all">Show/hide all answers</a></p>{selfcheck}
 </main><script>{JS}</script></body></html>'''
 
 

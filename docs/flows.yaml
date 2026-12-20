@@ -107,13 +107,87 @@ areas:
       - ["Docling", "https://docling-project.github.io/docling/"]
       - ["LangGraph", "https://langchain-ai.github.io/langgraph/"]
       - ["Model Context Protocol", "https://modelcontextprotocol.io/"]
+    selfcheck_sources:
+      - ["DataCamp: RAG interview questions", "https://www.datacamp.com/blog/rag-interview-questions"]
+      - ["Interview Coder: RAG interview questions", "https://www.interviewcoder.co/blog/rag-interview-questions"]
+      - ["gitGood.dev: RAG interview guide", "https://gitgood.dev/blog/complete-guide-rag-interview-questions-2026"]
+      - ["KalyanKS-NLP: RAG Interview Questions Hub (GitHub)", "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub"]
+      - ["InterviewBit: Agentic AI interview questions", "https://www.interviewbit.com/varsity/blog/agentic-ai-interview-ques/"]
+      - ["Second Talent: AI agent developer interview guide", "https://www.secondtalent.com/interview-guide/ai-agent-developers/"]
+      - ["systemdesign.academy: Agentic AI interview questions", "https://www.systemdesign.academy/agentic-ai-interview-questions"]
     selfcheck:
-      - "Walk through what happens to one PDF from upload until it can answer a question. Where can it go wrong?"
-      - "Your RAG answers are wrong. How do you tell whether search or the model is at fault? Which metrics?"
-      - "Why might the setup with the best search score not give the best answers (UC16)?"
-      - "How does a RAG app prove where an answer came from, and what does a citation not prove?"
-      - "When would you add a knowledge graph instead of tuning chunking?"
-      - "An agent can restart services. What controls do you put around it before production?"
+      - level: Basic
+        q: "What is RAG, and when would you choose it over fine-tuning?"
+        a: |
+          RAG looks up relevant passages from your documents at question time and gives them to the model with the question, so the answer is based on current, citable text.
+          - Choose **RAG** when knowledge changes often, must be cited, or is access-controlled (policies, regulations, tickets).
+          - Choose **fine-tuning** to change *behaviour or style* (format, tone, a narrow task), not to teach facts that change.
+          - They combine well: a fine-tuned model that is still given retrieved context (UC38's capstone does this).
+      - level: Basic
+        q: "How do you choose a chunking strategy and chunk size?"
+        a: |
+          Chunks should be small enough to be precise and big enough to be self-contained.
+          - Prefer **structure-aware** chunking (by heading, paragraph, article) over fixed word counts: UC16 found heading-based chunks answered better than fixed 100-word cuts.
+          - Overlap helps fixed-size chunks keep sentences together; it does nothing when cuts follow headings.
+          - **Parent-child** chunking: search on small chunks, but give the model the larger parent section.
+          - Respect the embedding model's token limit (UC16 hit a 512-token limit with 400-word chunks).
+          Don't guess: measure recall and answer quality on a labelled question set.
+      - level: Intermediate
+        q: "What is hybrid search, and why add a reranker?"
+        a: |
+          - **Hybrid search** combines vector search (meaning) with keyword search (BM25). Vectors handle paraphrases; keywords handle exact terms, product codes, article numbers and figures. Results are merged (e.g. weighted scores or reciprocal rank fusion).
+          - A **reranker** (cross-encoder) reads the question and each candidate passage *together* and reorders them. It is more accurate than the first search but slower, so you retrieve ~20–50 candidates cheaply, then rerank to the top 3–5.
+          In UC17 (regulations full of exact terms), keyword-style search did as well as meaning-based search.
+      - level: Intermediate
+        q: "How do you evaluate a RAG system?"
+        a: |
+          Evaluate the two halves separately, on a labelled question set:
+          - **Retrieval**: recall@k (was the right document in the top k?), precision@k, MRR (how high was it?), NDCG.
+          - **Generation**: correctness against a reference, **faithfulness** (does the answer stick to the passages?), completeness, citation accuracy, and refusal when the answer is absent (UC17's abstention test).
+          LLM-as-judge is common but biased (prefers longer answers, its own style, the first option shown), so spot-check it with humans and keep the judge prompt and model fixed. Tools: ragas, DeepEval, TruLens, promptfoo.
+      - level: Intermediate
+        q: "Users say answers are wrong. How do you debug it?"
+        a: |
+          Find which stage failed, using the trace for the bad question:
+          1. **Was the right passage retrieved?** If not → retrieval problem: chunking, embeddings, hybrid weight, top_k, missing or stale documents, metadata filters.
+          2. **Was it retrieved but ignored or misread?** → generation problem: prompt, too much context, "lost in the middle", model too small.
+          3. **Was the answer correct but incomplete?** → prompt for all conditions (UC15's misses dropped the second rule).
+          Then add the failing question to the eval set so it never regresses.
+      - level: Senior
+        q: "How do you stop a contractor from seeing HR documents through RAG?"
+        a: |
+          Enforce permissions **at retrieval time**, never by asking the model to hide things.
+          - Store access metadata (groups, tenant, classification) with every chunk at ingestion.
+          - Filter the search by the caller's identity (from the token) before anything reaches the prompt.
+          - Separate indexes or namespaces per tenant when isolation must be strict.
+          - Log who retrieved what (audit). The UC20 lesson: a label that an agent reads is not enforcement.
+      - level: Basic
+        q: "What is an AI agent, and how is it different from a fixed workflow?"
+        a: |
+          An **agent** runs a loop: the model decides the next step, calls a tool, reads the result and repeats until done (the ReAct pattern: reason → act → observe).
+          A **workflow** (chain) has fixed steps in code. Workflows are cheaper and more predictable; agents handle open-ended tasks. In production, prefer a workflow where the steps are known and add agent loops only where needed (UC23's measured lesson).
+      - level: Basic
+        q: "How does tool calling work under the hood?"
+        a: |
+          1. The app sends the model a list of tools, each with a name, description and JSON schema for its arguments.
+          2. The model replies with a structured tool call (name + arguments) instead of text.
+          3. The **app** validates the arguments, runs the function and sends the result back as a tool message.
+          4. The model continues, calling more tools or answering.
+          The model never runs anything itself. Good tool descriptions matter a lot (UC19's agent failed until the edge-direction rules were explained in the tool description).
+      - level: Intermediate
+        q: "What is MCP, and how does it differ from A2A?"
+        a: |
+          - **MCP (Model Context Protocol)** standardises how an agent connects to **tools, data and prompt templates**: an MCP server exposes them, and any MCP-capable agent can use them. Write a tool server once, use it from many agents.
+          - **A2A (Agent2Agent)** standardises how one agent talks to **another agent** owned by another team or vendor, as a black box.
+          They are complementary, not competitors. MCP standardises connections; planning and loop control still live in the agent. Inside your own codebase, sub-agents are often just function calls.
+      - level: Senior
+        q: "How do you make agent actions safe in production?"
+        a: |
+          - **Least privilege**: each tool can do only what it must; read-only by default (UC27's read-only badge).
+          - **Allowlists, not free text**: the model picks from approved actions or runbooks; it never writes commands (UC24's remediation catalog).
+          - **Human approval** for high-risk or low-confidence actions; **dry-run** by default.
+          - **Idempotent** tools, so a retried call cannot do the damage twice (e.g. refund twice).
+          - Sandboxing and network policies (Day 8), plus audit logs of every action.
     ucs: [uc15, uc16, uc17, uc19, uc21, uc22, uc23, uc24]
 
 ucs:
